@@ -1,0 +1,300 @@
+<title>実行パネルの動き</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: 開発ツールの実行モニタ（VSCode の実行パネル）
+   IDEA ブロックをつないだ地図の上を、実行が電車のように走る（Flowlark 風の手応えを pipe-in のプラグの言葉で）
+   PICTURE 再生できる実行パネル：左に実行の履歴、右にブロックの地図と出力
+   COLOUR docs/design の決まり：コーラル＝人の番・差し戻し、ティール＝流れている、緑＝完了、赤＝失敗
+   TYPE Zen Kaku Gothic New + JetBrains Mono（数字）
+   LAYOUT 上に表示の形の切り替え。広い画面は履歴｜地図、スマホは地図→履歴の順に積む */
+:root{--bg:#f6f6f4;--panel:#fff;--col:#ecebe7;--line:#e4ded8;--edge:#8f857e;--fg:#23201e;--muted:#6b625c;--coral:#c2471f;--teal:#167d6b;--blue:#3f6fb0;--bad:#b3261e;--ok:#2e7d32;--sink:#eceae6;--dot:#d6d1ca;--glow:rgba(22,125,107,.25);--shadow:0 1px 2px rgba(0,0,0,.06),0 4px 14px rgba(0,0,0,.06)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#161514;--panel:#211f1d;--col:#1d1b19;--line:#36322f;--edge:#8a8079;--fg:#f2ece6;--muted:#ada39b;--coral:#ff8a65;--teal:#5fc4ab;--blue:#8db4ee;--bad:#ff8a80;--ok:#81c784;--sink:#100f0e;--dot:#2a2725;--glow:rgba(95,196,171,.3);--shadow:0 0 0 1px #36322f}}
+:root[data-theme="dark"]{--bg:#161514;--panel:#211f1d;--col:#1d1b19;--line:#36322f;--edge:#8a8079;--fg:#f2ece6;--muted:#ada39b;--coral:#ff8a65;--teal:#5fc4ab;--blue:#8db4ee;--bad:#ff8a80;--ok:#81c784;--sink:#100f0e;--dot:#2a2725;--glow:rgba(95,196,171,.3);--shadow:0 0 0 1px #36322f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip}
+.mono{font-family:"JetBrains Mono",ui-monospace,monospace}
+.band{padding-block:18px;padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+h1{font-size:clamp(26px,3.2vw,36px);line-height:1.1;letter-spacing:-.02em;margin:0 0 6px}
+.lead{color:var(--muted);margin:0;max-width:72ch}
+button{font:inherit;font-size:15px;color:var(--fg);background:var(--panel);border:1px solid var(--edge);border-radius:999px;min-height:40px;padding:6px 14px;cursor:pointer}
+button:hover{border-color:var(--teal)}
+button:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+button[aria-pressed="true"]{background:var(--teal);border-color:var(--teal);color:var(--panel)}
+.bar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.seg{display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center}
+.muted{color:var(--muted)}.small{font-size:14px}
+.app{display:grid;grid-template-columns:290px minmax(0,1fr);gap:16px;margin-top:14px}
+@media(max-width:860px){.app{grid-template-columns:minmax(0,1fr)}.hist{order:2}}
+.card{background:var(--panel);border-radius:20px;box-shadow:var(--shadow);padding:14px}
+.card h2{font-size:15px;margin:0 0 8px;color:var(--muted);font-weight:500}
+.runs{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.run{border:1px solid var(--edge);border-radius:14px;padding:10px 12px;cursor:pointer;display:grid;gap:2px;background:var(--panel)}
+.run[aria-current="true"]{border-color:var(--teal);box-shadow:0 0 0 2px var(--teal) inset}
+.run .t{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.run b{font-size:15px}
+.st{display:inline-flex;align-items:center;gap:5px;font-size:14px;font-weight:700;transition:color .5s}
+.st i{width:10px;height:10px;border-radius:50%;background:currentColor;display:inline-block;transition:background .5s}
+.st.s-wait i{border-radius:2px}
+.st.s-run i{background:none;border:2px dashed currentColor}
+.trace{font-size:13px;color:var(--bad)}
+.trace.healed{color:var(--muted)}
+.run button{justify-self:start;min-height:34px;padding:2px 12px;font-size:14px;margin-top:4px;border-color:var(--coral);color:var(--coral)}
+.map{background:var(--sink);background-image:radial-gradient(var(--dot) 1px,transparent 1.2px);background-size:18px 18px;border-radius:14px;overflow:auto}
+.map svg{display:block;touch-action:none}
+.hd{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;margin-bottom:10px}
+.hd b{font-size:20px}
+.out{margin-top:12px;background:var(--col);border-radius:14px;padding:10px 12px}
+.out h3{margin:0 0 4px;font-size:13px;color:var(--muted);font-weight:500}
+.out pre{margin:0;font:13px/1.6 "JetBrains Mono",monospace;white-space:pre-wrap;overflow-wrap:anywhere;min-height:5em}
+.leg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--muted);margin-top:8px}
+.leg svg{vertical-align:middle;margin-right:4px}
+svg text{font-family:"Zen Kaku Gothic New",system-ui,sans-serif}
+.nd{cursor:pointer}
+.flip{transition:fill .5s,stroke .5s}
+.train{filter:drop-shadow(0 0 6px var(--teal))}
+.ring{animation:ring .6s ease-out forwards;transform-box:fill-box;transform-origin:center}
+@keyframes ring{from{transform:scale(.4);opacity:1}to{transform:scale(2.2);opacity:0}}
+.set summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+.setgrid{display:grid;gap:10px;margin-top:12px}
+.sg{display:grid;grid-template-columns:9em minmax(0,1fr);gap:8px;align-items:center}
+.sl{font-size:14px;font-weight:700}
+.sg button{font-size:14px;min-height:36px;padding:4px 12px}
+@media(max-width:600px){.sg{grid-template-columns:minmax(0,1fr)}}
+.hint{font-size:14px;color:var(--muted);margin:8px 0 0}
+.note{font-size:14px;color:var(--muted);max-width:80ch}
+.note li{margin:2px 0}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media (prefers-reduced-motion:reduce){.flip,.st,.st i{transition-duration:1ms}.ring{animation-duration:1ms}.train{filter:none}}
+</style>
+
+<div class="band">
+  <h1>実行パネルの動き</h1>
+  <p class="lead">ブロックの地図の上を実行が走り、失敗した実行がやり直しで緑に変わる、VSCode の実行パネルの見本です。表示の形は、使う人が選べます。名前・時間・費用はすべて作りもので、本物の記録ではありません。</p>
+</div>
+
+<div class="band" style="padding-top:0">
+  <details class="card set" open>
+    <summary><b>表示の設定</b> <span class="muted small">使う人が選べます。選んだものはこのブラウザに覚えます（本物では VSCode の設定に覚える想定）</span></summary>
+    <div class="setgrid" id="settings"></div>
+  </details>
+  <div class="bar" style="margin-top:12px">
+    <button id="b-play">▶ 最初から流す</button>
+    <button id="b-stop" aria-pressed="false">❚❚ 動きを止める</button>
+    <button id="b-wire">線をつなぎ直してみる</button>
+  </div>
+
+  <div class="app">
+    <section class="card hist" aria-label="実行の履歴">
+      <h2>実行の履歴</h2>
+      <ul class="runs" id="runs" role="log" aria-live="polite"></ul>
+      <p class="hint">不合格の実行は「やり直す」で、失敗した段から流し直せます。</p>
+    </section>
+    <section class="card">
+      <div class="hd" id="hd"></div>
+      <div class="map" id="map"></div>
+      <div class="leg" id="leg"></div>
+      <p class="hint" id="wirehint" hidden>テスト先行から出ているプラグ（コーラル）を、実装の差し込み口（ティール）までドラッグしてください。近づくと差し込み口が光り、離すと吸い付きます。</p>
+      <div class="out"><h3 id="outh"></h3><pre id="outp"></pre></div>
+    </section>
+  </div>
+  <p class="sr" role="alert" id="alert"></p>
+</div>
+
+<div class="band" style="padding-top:0">
+  <ul class="note">
+    <li>表示の設定は、本物では VSCode の設定（例：<span class="mono">pipe-in.runView</span>・<span class="mono">pipe-in.runMotion</span>）に覚え、パネルの上で切り替えます。この見本では、このブラウザにだけ覚えます。</li><li>点滅は止める手段なしに 5 秒を超えて続くので、選択肢に入れていません（WCAG 2.2.2）。</li>
+    <li>動くのは「いま動いている段へ向かう玉」1つだけです。「動きを止める」で止まり、OS の「動きを減らす」設定でも光と広がる輪が止まります。</li>
+    <li>状態は色だけで伝えず、形（✓・×・四角・点線の丸）と言葉を添えています。失敗は読み上げで知らせ、履歴は増えるたびに読み上げます。</li>
+  </ul>
+</div>
+
+<script>
+{
+const SET=[
+ {k:'view',name:'表示の形',opts:[['m','ブロックの地図'],['r','路線図'],['v','縦の図（今の形）']]},
+ {k:'motion',name:'進む動き',opts:[['train','電車（光る玉が走る）'],['fill','線が満ちていく'],['none','動きなし']]},
+ {k:'retry',name:'やり直しの見せ方',opts:[['heal','赤→緑＋失敗の跡'],['arrow','差し戻しの矢印と回数'],['dup','2回目の段を並べる']]},
+ {k:'line',name:'線の形',opts:[['round','縦横＋角丸'],['straight','まっすぐ'],['curve','なめらかな曲線']]},
+ {k:'block',name:'段の形',opts:[['box','箱'],['station','駅（丸）']]}
+];
+const cfg={view:'m',motion:'train',retry:'heal',line:'round',block:'box'};
+try{const s=JSON.parse(localStorage.getItem('pipe-in-runDisplay')||'{}');SET.forEach(x=>{if(x.opts.some(o=>o[0]===s[x.k]))cfg[x.k]=s[x.k]})}catch(_){}
+const save=()=>{try{localStorage.setItem('pipe-in-runDisplay',JSON.stringify(cfg))}catch(_){}};
+
+const BASEN=[['req','要件定義','a'],['rev1','確認','h'],['des','設計','a'],['rev2','確認','h'],['test','テスト先行','a'],['impl','実装','a'],['ver','検証','a'],['done','完了','e']];
+const DUPN=[['req','要件定義','a'],['rev1','確認','h'],['des','設計','a'],['rev2','確認','h'],['test','テスト先行','a'],['impl1','実装','a'],['ver1','検証','a'],['impl2','実装 2回目','a'],['ver2','検証 2回目','a'],['done','完了','e']];
+const nodesOf=()=>cfg.retry==='dup'?DUPN:BASEN;
+const half=()=>cfg.block==='box'?[75,29]:[13,13];
+function layout(N){
+ if(cfg.view==='v'){const xs=cfg.block==='box'?160:90;return{W:cfg.block==='box'?330:300,H:44+N*84,pos:[...Array(N)].map((_,i)=>[xs,44+i*84]),side:()=>['b','t'],rside:'l'}}
+ if(cfg.view==='r'){return{W:200+(N-1)*162,H:250,pos:[...Array(N)].map((_,i)=>[100+i*162,150]),side:()=>['r','l'],rside:'t'}}
+ const cols=Math.ceil(N/2);return{W:200+(cols-1)*190+20,H:370,pos:[...Array(N)].map((_,i)=>i<cols?[100+i*190,70]:[100+(cols-1-(i-cols))*190,220]),side:k=>k<cols-1?['r','l']:k===cols-1?['b','t']:['l','r'],rside:'b'};
+}
+const port=(p,s)=>{const[hw,hh]=half();return s==='r'?[p[0]+hw,p[1]]:s==='l'?[p[0]-hw,p[1]]:s==='t'?[p[0],p[1]-hh]:[p[0],p[1]+hh]};
+const DIR={r:[1,0],l:[-1,0],b:[0,1],t:[0,-1]};
+function ortho(a,sa,b){if(Math.abs(a[0]-b[0])<.5||Math.abs(a[1]-b[1])<.5)return[a,b];if(sa==='r'||sa==='l'){const m=(a[0]+b[0])/2;return[a,[m,a[1]],[m,b[1]],b]}const m=(a[1]+b[1])/2;return[a,[a[0],m],[b[0],m],b]}
+function roundD(pts){let d=`M${pts[0][0]} ${pts[0][1]}`;for(let i=1;i<pts.length-1;i++){const p=pts[i],a=pts[i-1],b=pts[i+1];const v1=[a[0]-p[0],a[1]-p[1]],v2=[b[0]-p[0],b[1]-p[1]];const l1=Math.hypot(...v1)||1,l2=Math.hypot(...v2)||1,r=Math.min(12,l1/2,l2/2);d+=`L${p[0]+v1[0]/l1*r} ${p[1]+v1[1]/l1*r}Q${p[0]} ${p[1]} ${p[0]+v2[0]/l2*r} ${p[1]+v2[1]/l2*r}`}const z=pts[pts.length-1];return d+`L${z[0]} ${z[1]}`}
+const bez=(p0,c1,c2,p3)=>[...Array(21)].map((_,i)=>{const t=i/20,u=1-t;return[0,1].map(k=>u*u*u*p0[k]+3*u*u*t*c1[k]+3*u*t*t*c2[k]+t*t*t*p3[k])});
+/* 線：{d, pts}（pts は玉を走らせる道） */
+function cable(a,sa,b,sb){
+ if(cfg.line==='straight')return{d:`M${a[0]} ${a[1]}L${b[0]} ${b[1]}`,pts:[a,b]};
+ if(cfg.line==='curve'){const k=Math.max(40,Math.hypot(b[0]-a[0],b[1]-a[1])*.4);const c1=[a[0]+DIR[sa][0]*k,a[1]+DIR[sa][1]*k],c2=[b[0]+DIR[sb][0]*k,b[1]+DIR[sb][1]*k];return{d:`M${a[0]} ${a[1]}C${c1[0]} ${c1[1]} ${c2[0]} ${c2[1]} ${b[0]} ${b[1]}`,pts:bez(a,c1,c2,b)}}
+ const pts=ortho(a,sa,b);return{d:roundD(pts),pts};
+}
+function loop(pts){ // 差し戻しの回り道（4点）
+ if(cfg.line==='curve'){return{d:`M${pts[0][0]} ${pts[0][1]}C${pts[1][0]} ${pts[1][1]} ${pts[2][0]} ${pts[2][1]} ${pts[3][0]} ${pts[3][1]}`,pts:bez(...pts)}}
+ return{d:cfg.line==='straight'?'M'+pts.map(p=>p.join(' ')).join('L'):roundD(pts),pts};
+}
+function along(pts,f){let L=0;const s=[];for(let i=1;i<pts.length;i++){const l=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]);s.push(l);L+=l}let d=Math.max(0,Math.min(1,f))*L;for(let i=0;i<s.length;i++){if(d<=s[i]||i===s.length-1){const q=s[i]?d/s[i]:0;return[pts[i][0]+(pts[i+1][0]-pts[i][0])*q,pts[i][1]+(pts[i+1][1]-pts[i][1])*q]}d-=s[i]}return pts[0]}
+function partD(pts,f){let L=0;const s=[];for(let i=1;i<pts.length;i++){const l=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]);s.push(l);L+=l}let d=f*L,out=[pts[0]];for(let i=0;i<s.length;i++){if(d>=s[i]){out.push(pts[i+1]);d-=s[i]}else{out.push(along([pts[i],pts[i+1]],s[i]?d/s[i]:0));break}}return'M'+out.map(p=>p.join(' ')).join('L')}
+const fmt=m=>{const s=Math.max(0,Math.round(m*60));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const COL={ok:'var(--ok)',run:'var(--teal)',wait:'var(--coral)',fail:'var(--bad)',todo:'var(--edge)'};
+const WORD={ok:'完了',run:'作業中',wait:'確認待ち',fail:'不合格',todo:'まだ'};
+
+/* 見本の実行（作りもの） */
+const ev=(n,s,e,out,fail)=>({n,s,e,out,fail:!!fail,k:n.startsWith('rev')?'h':'a'});
+const BASE=[ev('req',0,1.2,'· Read 00_input.md\n· Write 01_requirements.md\nUR-01〜03、AC-01〜03 を書きました。'),ev('rev1',1.2,1.9,'要件定義の確認を待っています。'),ev('des',1.9,3.0,'· Write 02_design.md\nAC と変える所の対応表を書きました。'),ev('rev2',3.0,3.6,'設計の確認を待っています。'),ev('test',3.6,5.0,'· Write sort.test.ts\n· Bash npm test\n3件が期待どおり赤で落ちました。'),ev('impl',5.0,7.0,'· Edit sort.ts\n· Bash npm test\n緑になりました。')];
+const VFAIL=ev('ver',7.0,7.8,'· Bash npm test\n✗ AC-03 不合格：同じ時刻の行の順が揺れる',1);
+const RETRY=[ev('impl',7.8,9.0,'· Edit sort.ts（同じ時刻はセッション名で並べる）\n· Bash npm test\n緑になりました。'),ev('ver',9.0,9.6,'· Bash npm test\nAC-01〜AC-03 はすべて合格です。')];
+const runs=[
+ {id:'r12',name:'一覧の並び替え',ev:[...BASE,VFAIL,...RETRY],t:8.3,playing:true,auto:true},
+ {id:'r11',name:'CSV 出力を足す',ev:[...BASE,{...VFAIL,out:'· Bash npm test\n✗ AC-02 不合格：見出しの行が2回出る'}],t:7.8,playing:false},
+ {id:'r10',name:'ログインの不具合を直す',ev:[...BASE,ev('ver',7.0,7.6,'· Bash npm test\nすべて合格です。')],t:99,playing:false}
+];
+const endOf=r=>r.ev[r.ev.length-1].e;
+function runState(r){const last=r.ev[r.ev.length-1];if(r.t>=last.e)return last.fail?'fail':'ok';const a=r.ev.find(e=>r.t>=e.s&&r.t<e.e);return a&&a.k==='h'?'wait':'run'}
+const keyOf=(r,e)=>{if(cfg.retry!=='dup'||!(e.n==='impl'||e.n==='ver'))return e.n;return e.n+(r.ev.filter(x=>x.n===e.n).indexOf(e)+1)};
+function nodeState(r,n){
+ if(n==='done')return{st:runState(r)==='ok'?'ok':'todo',p:0,fails:0};
+ const es=r.ev.filter(e=>keyOf(r,e)===n);let act=null,last=null,fails=0,att=0;
+ es.forEach((e,i)=>{if(r.t>=e.s&&r.t<e.e){act=e;att=i+1}if(r.t>=e.e){last=e;if(e.fail)fails++}});
+ if(act)return{st:act.k==='h'?'wait':'run',p:(r.t-act.s)/(act.e-act.s),ev:act,fails,att};
+ if(last)return{st:last.fail?'fail':'ok',p:1,ev:last,fails,att:es.indexOf(last)+1};
+ return{st:'todo',p:0,fails};
+}
+
+let cur=runs[0],sel=null,frozen=false,wire=null;
+
+function icon(st,x,y,r=7){const c=COL[st];
+ if(st==='ok')return`<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/><path d="M${x-r/2} ${y}l${r*.35} ${r*.35} ${r*.65}-${r*.7}" stroke="var(--panel)" stroke-width="2" fill="none"/>`;
+ if(st==='fail')return`<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/><path d="M${x-r*.43} ${y-r*.43}l${r*.86} ${r*.86}m0-${r*.86}l-${r*.86} ${r*.86}" stroke="var(--panel)" stroke-width="2"/>`;
+ if(st==='run')return`<circle cx="${x}" cy="${y}" r="${r-1}" fill="var(--panel)" stroke="${c}" stroke-width="2.2" stroke-dasharray="5 3"/>`;
+ if(st==='wait')return`<rect x="${x-r+1}" y="${y-r+1}" width="${2*r-2}" height="${2*r-2}" rx="2" fill="${c}"/>`;
+ return`<circle cx="${x}" cy="${y}" r="${r-1}" fill="var(--panel)" stroke="${c}" stroke-width="1.5"/>`}
+const socket=(p,lit)=>`${lit?`<circle cx="${p[0]}" cy="${p[1]}" r="15" fill="var(--glow)"/>`:''}<circle cx="${p[0]}" cy="${p[1]}" r="6" fill="var(--panel)" stroke="var(--teal)" stroke-width="2.5"/>`;
+const plug=p=>`<rect x="${p[0]-5}" y="${p[1]-5}" width="10" height="10" rx="3" fill="var(--coral)"/>`;
+const OUTLINE='paint-order="stroke" stroke="var(--sink)" stroke-width="4"';
+
+function geometry(){
+ const NODES=nodesOf(),G=layout(NODES.length),P=G.pos;const edges=[];
+ for(let i=1;i<NODES.length;i++){const[sa,sb]=G.side(i-1);const a=port(P[i-1],sa),b=port(P[i],sb);edges.push({i,a,b,sa,sb,...cable(a,sa,b,sb)})}
+ let back=null;
+ if(cfg.retry!=='dup'){const iI=NODES.findIndex(n=>n[0]==='impl'),iV=NODES.findIndex(n=>n[0]==='ver');const a=port(P[iV],G.rside),b=port(P[iI],G.rside);
+  const o=cfg.block==='station'&&G.rside==='b'?82:48;const pts=G.rside==='l'?[a,[a[0]-o,a[1]],[b[0]-o,b[1]],b]:G.rside==='t'?[a,[a[0],a[1]-o-10],[b[0],b[1]-o-10],b]:[a,[a[0],a[1]+o],[b[0],b[1]+o],b];
+  back=loop(pts)}
+ return{NODES,G,P,edges,back};
+}
+function draw(){
+ const{NODES,G,P,edges,back}=geometry();const r=cur;const S=NODES.map(n=>nodeState(r,n[0]));
+ const firstVer=r.ev.find(e=>e.n==='ver');const retried=r.ev.filter(e=>e.n==='impl').length>1&&r.t>=firstVer.e;
+ const iWire=NODES.findIndex(n=>n[0]==='impl'||n[0]==='impl1');
+ let g='';
+ edges.forEach(E=>{
+  const isWire=wire&&E.i===iWire;
+  if(isWire&&!wire.done){const end=wire.pt||E.a;const c=cable(E.a,E.sa,end,E.sb);g+=`<path d="${c.d}" stroke="var(--teal)" stroke-width="2.5" fill="none" ${wire.pt?'':'stroke-dasharray="2 6"'}/>`+plug(end)+socket(E.b,wire.near);return}
+  const tgt=S[E.i];const reached=tgt.st!=='todo';const retryEdge=cfg.retry==='dup'&&NODES[E.i][0]==='impl2';
+  const doneEdge=reached&&!(tgt.st==='run'||tgt.st==='wait');
+  let col=retryEdge?'var(--coral)':(cfg.motion==='fill'?(doneEdge?'var(--teal)':'var(--edge)'):(reached?'var(--teal)':'var(--edge)'));
+  g+=`<path d="${E.d}" stroke="${col}" stroke-width="${reached?3:2}" fill="none" ${retryEdge?'stroke-dasharray="6 5"':''}/>`;
+  if(cfg.motion==='fill'&&!doneEdge&&reached&&!retryEdge){g+=`<path d="${partD(E.pts,tgt.p)}" stroke="var(--teal)" stroke-width="4" fill="none" stroke-linecap="round"/>`}
+  if(retryEdge&&reached){const m=along(E.pts,.5);g+=`<text x="${m[0]}" y="${m[1]-8}" font-size="13" font-weight="700" fill="var(--coral)" text-anchor="middle" ${OUTLINE}>やり直し</text>`}
+  g+=plug(E.a)+socket(E.b,false)});
+ if(wire&&wire.done&&wire.ring){const b=edges[iWire-1].b;g+=`<circle class="ring" cx="${b[0]}" cy="${b[1]}" r="10" fill="none" stroke="var(--teal)" stroke-width="3"/>`}
+ if(back&&retried){const ver=S[NODES.findIndex(n=>n[0]==='ver')];const healed=ver.st==='ok';const arrow=cfg.retry==='arrow';
+  g+=`<path d="${back.d}" stroke="var(--coral)" stroke-width="${arrow?2.5:2}" ${arrow?'':'stroke-dasharray="6 5"'} fill="none" opacity="${healed&&!arrow?.55:1}" marker-end="url(#arr)"/>`;
+  const m=along(back.pts,.5);g+=`<text x="${m[0]}" y="${m[1]+(cfg.view==='v'?4:(cfg.view==='r'?-8:16))}" font-size="13" font-weight="700" fill="var(--coral)" text-anchor="middle" ${OUTLINE}>${arrow?'差し戻し 1回':'やり直し 1回'}</text>`}
+ // 電車：いま動いている段へ向かう玉 1 つ
+ if(cfg.motion==='train'&&!frozen){S.forEach((s,i)=>{if((s.st==='run'||s.st==='wait')&&i>0){let pts=edges[i-1].pts;if(back&&NODES[i][0]==='impl'&&s.att===2)pts=back.pts;const f=Math.min(1,s.p*2.2);if(f<1){const q=along(pts,f);g+=`<circle cx="${q[0]}" cy="${q[1]}" r="13" fill="var(--glow)"/><circle class="train" cx="${q[0]}" cy="${q[1]}" r="7" fill="var(--teal)"/>`}}})}
+ // 段
+ const[hw,hh]=half();
+ NODES.forEach((n,i)=>{const[x,y]=P[i],s=S[i],st=s.st,c=COL[st],isSel=sel===n[0];
+  const sub=st==='run'?`作業中 ${fmt(r.t-s.ev.s)}`:st==='wait'?`確認待ち ${fmt(r.t-s.ev.s)}`:WORD[st]+(cfg.retry!=='dup'&&s.att===2&&st!=='todo'?' · 2回目':'')+(cfg.retry==='arrow'&&s.fails&&st!=='fail'?' · 差し戻し1回':'');
+  const healed=cfg.retry==='heal'&&s.fails>0&&st==='ok';const glow=st==='run'&&cfg.motion!=='none'&&!frozen;
+  g+=`<g class="nd" data-node="${n[0]}" tabindex="0" role="button" aria-label="${esc(n[1])}：${WORD[st]}">`;
+  if(cfg.block==='box'){const bx=x-hw,by=y-hh,BW=2*hw,BH=2*hh;
+   if(healed)g+=`<rect x="${bx-5}" y="${by-5}" width="${BW+10}" height="${BH+10}" rx="18" fill="none" stroke="var(--bad)" stroke-width="1.5" stroke-dasharray="3 4" opacity=".6"/>`;
+   if(glow)g+=`<rect x="${bx-4}" y="${by-4}" width="${BW+8}" height="${BH+8}" rx="17" fill="var(--glow)"/>`;
+   g+=`<rect class="flip" x="${bx}" y="${by}" width="${BW}" height="${BH}" rx="14" fill="var(--panel)" stroke="${isSel?'var(--teal)':(st==='todo'?'var(--edge)':c)}" stroke-width="${isSel?3.5:2}" ${n[2]==='e'?'stroke-dasharray="5 4"':''}/>`;
+   if(n[2]==='h')g+=`<rect x="${bx}" y="${by+8}" width="4" height="${BH-16}" rx="2" fill="var(--coral)"/>`;
+   g+=`<text x="${bx+14}" y="${by+24}" font-size="15" font-weight="700" fill="var(--fg)">${esc(n[1])}</text>`+icon(st,bx+BW-18,by+19);
+   g+=`<text x="${bx+14}" y="${by+44}" font-size="13" fill="${st==='todo'?'var(--muted)':c}" class="flip">${esc(sub)}</text>`;
+   if(st==='run'&&cfg.motion!=='none')g+=`<rect x="${bx+14}" y="${by+BH-7}" width="${(BW-28)*s.p}" height="3" rx="1.5" fill="var(--teal)"/>`;
+   if(healed)g+=`<text x="${x}" y="${by+BH+20}" font-size="12.5" fill="var(--bad)" text-anchor="middle" ${OUTLINE}>1回失敗 → やり直しで合格</text>`;
+  }else{
+   if(healed)g+=`<circle cx="${x}" cy="${y}" r="21" fill="none" stroke="var(--bad)" stroke-width="1.5" stroke-dasharray="3 4" opacity=".7"/>`;
+   if(glow)g+=`<circle cx="${x}" cy="${y}" r="19" fill="var(--glow)"/>`;
+   if(isSel)g+=`<circle cx="${x}" cy="${y}" r="18" fill="none" stroke="var(--teal)" stroke-width="3"/>`;
+   g+=icon(st,x,y,13);
+   const side=cfg.view==='v';const lx=side?x+26:x,ly=side?y-2:y+(n[2]==='h'?-42:34),anc=side?'start':'middle';
+   g+=`<text x="${lx}" y="${ly}" font-size="14" font-weight="700" fill="var(--fg)" text-anchor="${anc}" ${OUTLINE}>${esc(n[1])}</text>`;
+   g+=`<text x="${lx}" y="${ly+17}" font-size="12.5" fill="${st==='todo'?'var(--muted)':c}" text-anchor="${anc}" ${OUTLINE}>${esc(sub)}</text>`;
+   if(healed)g+=`<text x="${lx}" y="${ly+33}" font-size="12" fill="var(--bad)" text-anchor="${anc}" ${OUTLINE}>1回失敗 → 合格</text>`;
+  }
+  g+='</g>'});
+ document.getElementById('map').innerHTML=`<svg id="svg" width="${G.W}" height="${G.H}" viewBox="0 0 ${G.W} ${G.H}" role="img" aria-label="段の図"><defs><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--coral)"/></marker></defs>${g}</svg>`;
+ const rs=runState(r);const badge={ok:['合格','var(--ok)'],fail:['不合格','var(--bad)'],wait:['確認待ち','var(--coral)'],run:['動いている','var(--teal)']}[rs];
+ const tt=Math.min(r.t,endOf(r));
+ document.getElementById('hd').innerHTML=`<b>${esc(r.name)}</b><span class="st s-${rs}" style="color:${badge[1]}"><i></i>${badge[0]}</span><span class="muted small">経過 <span class="mono">${fmt(tt)}</span> · 費用 <span class="mono">$${(tt*.19).toFixed(2)}</span>（見本）</span>`;
+ const selEv=sel&&sel!=='done'?[...r.ev].reverse().find(e=>keyOf(r,e)===sel&&r.t>=e.s):null;
+ const e=selEv||r.ev.find(e=>r.t>=e.s&&r.t<e.e)||r.ev[r.ev.length-1];
+ const nm=BASEN.find(n=>n[0]===e.n)[1];
+ document.getElementById('outh').textContent=`出力：${nm}${r.ev.filter(x=>x.n===e.n).indexOf(e)>0?' 2回目':''}`;
+ document.getElementById('outp').textContent=e.out;
+}
+
+function drawRuns(){
+ document.getElementById('runs').innerHTML=runs.map(r=>{const s=runState(r);const w={ok:['合格','var(--ok)'],fail:['不合格','var(--bad)'],wait:['確認待ち','var(--coral)'],run:['動いている','var(--teal)']}[s];
+  const failed=r.ev.some(e=>e.fail&&r.t>=e.e);const healed=failed&&s==='ok';
+  const act=r.ev.find(e=>r.t>=e.s&&r.t<e.e);const stage=act?BASEN.find(n=>n[0]===act.n)[1]:'';
+  return`<li class="run" data-run="${r.id}" tabindex="0" aria-current="${r===cur}"><div class="t"><b>${esc(r.name)}</b><span class="mono small muted">${fmt(Math.min(r.t,endOf(r)))}</span></div>
+  <span class="st s-${s}" style="color:${w[1]}"><i></i>${w[0]}${stage?` · ${esc(stage)}`:''}</span>
+  ${failed?`<span class="trace ${healed?'healed':''}">${healed?'1回失敗 → やり直しで合格':'検証で不合格'}</span>`:''}
+  ${s==='fail'?`<button data-retry="${r.id}">↻ やり直す</button>`:''}</li>`}).join('');
+}
+function legend(){document.getElementById('leg').innerHTML=[['ok','完了'],['run','作業中'],['wait','確認待ち'],['fail','不合格']].map(([s,w])=>`<span><svg width="16" height="16" viewBox="0 0 16 16">${icon(s,8,8)}</svg>${w}</span>`).join('')+`<span><svg width="30" height="10"><path d="M1 5H29" stroke="var(--coral)" stroke-width="2" stroke-dasharray="6 5"/></svg>やり直し</span>`}
+function drawSettings(){document.getElementById('settings').innerHTML=SET.map(x=>`<div class="sg" role="group" aria-label="${esc(x.name)}"><span class="sl">${esc(x.name)}</span><div class="seg">${x.opts.map(o=>`<button data-set="${x.k}" data-val="${o[0]}" aria-pressed="${cfg[x.k]===o[0]}">${esc(o[1])}</button>`).join('')}</div></div>`).join('')}
+
+/* 時計 */
+let last=0,lastSig='';
+function tick(ts){const dt=last?Math.min(.1,(ts-last)/1000):0;last=ts;
+ if(!frozen)runs.forEach(r=>{if(r.playing){const was=runState(r);r.t+=dt*.8;if(r.t>=endOf(r)){r.t=endOf(r);r.playing=false}const now=runState(r);if(was!=='fail'&&now==='fail')say(`${r.name}：検証で不合格`)}});
+ const a=runs[0];if(!frozen&&!a.playing&&a.auto){a.wait=(a.wait||0)+dt;if(a.wait>3){a.t=0;a.playing=true;a.wait=0}}
+ draw();const sig=runs.map(r=>runState(r)+Math.floor(Math.min(r.t,endOf(r))*60)+r.ev.length).join('|')+cur.id;if(sig!==lastSig){drawRuns();lastSig=sig}
+ requestAnimationFrame(tick)}
+function say(m){const el=document.getElementById('alert');el.textContent='';setTimeout(()=>el.textContent=m,50)}
+
+/* 操作 */
+document.getElementById('settings').addEventListener('click',e=>{const b=e.target.closest('[data-set]');if(!b)return;cfg[b.dataset.set]=b.dataset.val;save();sel=null;if(wire&&cfg.view!=='m'){wire=null;document.getElementById('wirehint').hidden=true}drawSettings()});
+document.getElementById('b-play').onclick=()=>{cur.t=0;cur.playing=true;sel=null;if(frozen)toggleStop()};
+const toggleStop=()=>{frozen=!frozen;const b=document.getElementById('b-stop');b.setAttribute('aria-pressed',frozen);b.textContent=frozen?'▶ 動きを戻す':'❚❚ 動きを止める'};
+document.getElementById('b-stop').onclick=toggleStop;
+document.getElementById('b-wire').onclick=()=>{wire={done:false,pt:null,near:false};document.getElementById('wirehint').hidden=false};
+const runsEl=document.getElementById('runs');
+runsEl.addEventListener('click',e=>{const rb=e.target.closest('[data-retry]');if(rb){const r=runs.find(x=>x.id===rb.dataset.retry);r.ev.push(...RETRY.map(x=>({...x})));r.playing=true;cur=r;sel=null;return}const li=e.target.closest('[data-run]');if(li){cur=runs.find(x=>x.id===li.dataset.run);sel=null}});
+runsEl.addEventListener('keydown',e=>{const li=e.target.closest('[data-run]');if(li&&e.target===li&&(e.key==='Enter'||e.key===' ')){e.preventDefault();cur=runs.find(x=>x.id===li.dataset.run);sel=null}});
+const map=document.getElementById('map');
+const svgPt=e=>{const s=document.getElementById('svg');const p=s.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const q=p.matrixTransform(s.getScreenCTM().inverse());return[q.x,q.y]};
+let dragging=false;
+const wireEdge=()=>{const{NODES,edges}=geometry();const i=NODES.findIndex(n=>n[0]==='impl'||n[0]==='impl1');return edges[i-1]};
+map.addEventListener('pointerdown',e=>{
+ if(wire&&!wire.done){const E=wireEdge();const q=svgPt(e);if(Math.hypot(q[0]-E.a[0],q[1]-E.a[1])<40){dragging=true;map.setPointerCapture(e.pointerId);wire.pt=q;e.preventDefault();return}}
+ const n=e.target.closest('.nd');if(n){sel=sel===n.dataset.node?null:n.dataset.node}});
+map.addEventListener('pointermove',e=>{if(!dragging)return;const q=svgPt(e);const b=wireEdge().b;wire.near=Math.hypot(q[0]-b[0],q[1]-b[1])<48;wire.pt=wire.near?b:q});
+map.addEventListener('pointerup',()=>{if(!dragging)return;dragging=false;if(wire.near){wire.done=true;wire.ring=true;setTimeout(()=>{wire=null;document.getElementById('wirehint').hidden=true},700)}else{wire.pt=null}});
+map.addEventListener('keydown',e=>{const n=e.target.closest('.nd');if(n&&(e.key==='Enter'||e.key===' ')){e.preventDefault();sel=sel===n.dataset.node?null:n.dataset.node}});
+drawSettings();legend();drawRuns();requestAnimationFrame(tick);
+}
+</script>
