@@ -16,6 +16,14 @@ const css = extractCss(html);
 const rules = parseCss(css);
 const has = (r: CssRule, re: RegExp): boolean => re.test(r.selector);
 
+// AC-27（画面で見つけた重なり）：失敗の跡の文字は、下へ伸びる線の上でも読める
+test('D0102-AC-27: .heal-word は背景の色の縁取り（paint-order: stroke と stroke: var(--vscode-editor-background)）を持ち、線が文字の後ろを通っても読める', () => {
+  const word = rules.find((r) => has(r, /\.heal-word/) && !r.keyframes);
+  assert.ok(word !== undefined, '.heal-word の規則がある');
+  assert.match(word.body, /paint-order\s*:\s*stroke/);
+  assert.match(word.body, /stroke\s*:\s*var\(--vscode-editor-background/);
+});
+
 test('D0102-AC-09: keyframes は flash と train の 2 つだけ（pulse・attention・run-attention・flow は無い）で、どちらも no-preference の中', () => {
   const names = rules.filter((r) => r.keyframes).map((r) => r.selector.replace('@keyframes', '').trim());
   assert.deepEqual([...names].sort(), ['flash', 'train']);

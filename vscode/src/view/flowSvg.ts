@@ -472,7 +472,8 @@ function renderNode(
   // 失敗の跡：外枠は形の奥に、文字は枠の外の節だけ節の下に足す（細い節は 2 行目の文字を替えてある）
   if (healN !== null) {
     parts.unshift(haloRect(p, 'heal-ring', HEAL_PAD, p.compact || shape === 'check' || shape === 'stage' ? 8 : 6));
-    if (!p.compact) parts.push(`<text class="heal-word" x="${cx}" y="${y + h + 12}" text-anchor="middle">${healSentence(healN)}</text>`);
+    // 文字は外枠の下の辺より下に置く（点線に重ねない）。下へ伸びる線とは、CSS の背景色の縁取りで読めるようにする
+    if (!p.compact) parts.push(`<text class="heal-word" x="${cx}" y="${y + h + HEAL_PAD + 12}" text-anchor="middle">${healSentence(healN)}</text>`);
   }
   // 光の面：動いている段の節の後ろ（形の奥）に、少し大きい角丸の面。見せる・隠すは CSS
   if (glow && shape === 'stage' && node.runningSec != null) parts.unshift(haloRect(p, 'glow', GLOW_PAD, 10));

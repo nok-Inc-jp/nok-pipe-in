@@ -154,3 +154,15 @@ test('D0102-AC-16: opts を省いた図は、train・arrow の図と同じ（既
   const healed = new Map([['verdict', 1]]);
   assert.equal(draw(DEV_PASSED, 'arrow', healed), draw(DEV_PASSED, 'arrow'));
 });
+
+// ---- AC-27（画面で見つけた重なり）：失敗の跡の文字は外枠の下の辺より下に置く ----
+
+test('D0102-AC-27: 失敗の跡の文字の上端（基線から 10px 上）は、外枠（heal-ring）の下の辺より下にある（文字が点線に重ならない）', () => {
+  const group = nodeGroup(draw(DEV_PASSED, 'heal', new Map([['verdict', 1]])), 'verdict');
+  const ring = tagsWithClass(group, 'rect', 'heal-ring')[0]!;
+  const ringBottom = Number(/ y="([\d.]+)"/.exec(ring)?.[1]) + Number(/height="([\d.]+)"/.exec(ring)?.[1]);
+  const word = /<text class="heal-word"[^>]* y="([\d.]+)"/.exec(group);
+  assert.ok(word !== null, '失敗の文字がある');
+  const top = Number(word[1]) - 10;
+  assert.ok(top > ringBottom, `文字の上端 ${top} は外枠の下の辺 ${ringBottom} より下`);
+});

@@ -79,7 +79,7 @@ body { margin: 0; padding: 0; color: var(--vscode-foreground); background: var(-
 .flow .fill { fill: none; stroke: var(--vscode-terminal-ansiCyan, var(--vscode-charts-blue)); stroke-width: 3; stroke-linecap: round; }
 .flow .glow { display: none; fill: var(--vscode-charts-blue); fill-opacity: 0.16; stroke: none; }
 .flow .heal-ring { fill: none; stroke: var(--vscode-charts-red, var(--vscode-errorForeground)); stroke-width: 1.4; stroke-dasharray: 3 3; }
-.flow .heal-word { fill: var(--vscode-charts-red, var(--vscode-errorForeground)); font-size: 10.5px; font-weight: 600; }
+.flow .heal-word { fill: var(--vscode-charts-red, var(--vscode-errorForeground)); font-size: 10.5px; font-weight: 600; paint-order: stroke; stroke: var(--vscode-editor-background); stroke-width: 4px; stroke-linejoin: round; }
 .flow .loop.is-heal .loop-path { stroke: var(--vscode-charts-orange, var(--vscode-foreground)); stroke-width: 1.6; stroke-dasharray: 5 4; opacity: 0.85; }
 .flow .loop.is-heal .loop-label { fill: var(--vscode-charts-orange, var(--vscode-foreground)); font-weight: 600; }
 .flow .head.heal-head { fill: var(--vscode-charts-orange, var(--vscode-foreground)); }
