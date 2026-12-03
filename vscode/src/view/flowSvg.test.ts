@@ -157,26 +157,29 @@ test('D0017-AC-16: 図の節には合計だけを出す（回ごとの時間は�
   assert.doesNotMatch(impl, /2:01|1:18|0:40/);
 });
 
-test('D0017-AC-17: 動いている段へ入る矢印にだけ is-flowing が付く（ほかの矢印には付かない）', () => {
+// D0102 で直した：動いている段へ入る線の点の流れ（is-flowing）は、玉（line.train）1 つになった。同じ守りを玉で確かめる。
+test('D0017-AC-17（D0102 で直した）: 動いている段へ入る線の上にだけ玉（line.train）が 1 つ付く（ほかの線には付かない。線は 10 本とも普通の edge）', () => {
   const view = runningView(83);
   const svg = svgOf(view);
-  const classes = [...svg.matchAll(/<line class="([^"]*)"/g)].map((m) => m[1]);
-  assert.equal(classes.length, 10);
+  const edges = [...svg.matchAll(/<line class="edge"[^>]*>/g)].map((m) => m[0]);
+  assert.equal(edges.length, 10);
+  const trains = [...svg.matchAll(/<line class="train"[^>]*>/g)].map((m) => m[0]);
+  assert.equal(trains.length, 1, '玉は 1 つ（まだ無い）');
   const into = view.nodes.findIndex((n) => n.id === 'design') - 1;
-  classes.forEach((cls, i) => {
-    assert.equal(/\bis-flowing\b/.test(cls), i === into, `${i} 本目の矢印: ${cls}`);
-    assert.match(cls, /\bedge\b/);
-  });
+  const coords = (tag: string): string => ['x1', 'y1', 'x2', 'y2'].map((k) => new RegExp(`${k}="([^"]*)"`).exec(tag)?.[1]).join(',');
+  edges.forEach((tag, i) => assert.equal(coords(trains[0]!) === coords(tag), i === into, `${i} 本目の線: ${tag}`));
+  assert.doesNotMatch(svg, /is-flowing/);
 });
 
-test('D0017-AC-17: 動いている段が無ければ、どの矢印にも is-flowing が付かない（確認待ち・終わった・記録なし）', () => {
-  for (const view of [waitingView(40), finishedView(), buildPipelineView(snapshot())]) {
-    assert.doesNotMatch(svgOf(view), /is-flowing/);
+test('D0017-AC-17（D0102 で直した）: 動いている段が無ければ、玉が付かない（終わった・記録なし）。確認待ちは確認の節へ入る線に 1 つだけ付く', () => {
+  for (const view of [finishedView(), buildPipelineView(snapshot())]) {
+    assert.doesNotMatch(svgOf(view), /class="train"/);
   }
+  assert.equal(count(svgOf(waitingView(40)), /<line class="train"/g), 1, '確認待ちの確認の節の上（まだ無い）');
 });
 
-test('D0017-AC-17: 動いている段でも at が読めない（runningSec が無い）なら点の印は付かない', () => {
-  assert.doesNotMatch(svgOf(viewAt(runningSnapshot({ omitAt: true }), 83)), /is-flowing/);
+test('D0017-AC-17（D0102 で直した）: 動いている段でも at が読めない（runningSec が無い）なら玉は付かない', () => {
+  assert.doesNotMatch(svgOf(viewAt(runningSnapshot({ omitAt: true }), 83)), /class="train"/);
 });
 
 test('D0017-AC-29: 戻る矢印の <g> に、その回数が data-count で入る（差し戻し・修正の依頼の両方）', () => {

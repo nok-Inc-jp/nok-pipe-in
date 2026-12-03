@@ -170,7 +170,7 @@ test('D0017-AC-34: previewClock は、記録の時刻（at）から sec 秒後�
   assert.equal(typeof clock.localOffsetMin, 'number');
 });
 
-test('D0017-AC-34: 動いている見本（showcase_running）は 07_implement_2 が動いていて、83 秒後の経過と全体の経過が出る', async () => {
+test('D0017-AC-34（D0102 で直した）: 動いている見本（showcase_running）は 07_implement_2 が動いていて、83 秒後の経過と全体の経過が出て、玉が付く', async () => {
   const pages = await import('../scripts/previewPages.ts');
   const at = runningAt(RUNNING_DIR);
   const view = await pages.readShowcaseView(RUNNING_DIR, pages.previewClock(at, 83));
@@ -183,7 +183,9 @@ test('D0017-AC-34: 動いている見本（showcase_running）は 07_implement_2
   assert.ok(elapsed !== null && elapsed.live && elapsed.seconds > 83, '全体の経過が数え上げられる');
   const body = renderViewBody(view); // CSS とスクリプトの文字に反応させない
   assert.match(body, /data-elapsed="83"/);
-  assert.match(body, /class="edge is-flowing"|class="edge[^"]*\bis-flowing\b/);
+  // D0102 で直した：動いている段へ入る線の点の流れ（is-flowing）は、玉（line.train）1 つに替わった
+  assert.match(body, /<line class="train"/, '玉（まだ無い）');
+  assert.doesNotMatch(body, /is-flowing/);
 });
 
 test('D0017-AC-37: 次の見本（showcase_running_next）は 08_test_2 が動き、差し戻しの回数が 1 に増えている', async () => {

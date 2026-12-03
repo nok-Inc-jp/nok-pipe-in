@@ -4,6 +4,7 @@
 import { isJsonObject } from './json.ts';
 import { buildPipelineView } from './pipelineView.ts';
 import type { PipelineView, StageLogFile, ViewClock } from './pipelineView.ts';
+import { failCountOf } from './retryTrace.ts';
 import { parseRunRecord } from './runRecord.ts';
 import type { RunRecord, StageRun } from './runRecord.ts';
 import { ROOT_RUN_ID, isArchiveId, makeRunKey, parseRunKey } from './runs.ts';
@@ -49,6 +50,8 @@ export interface RunRow {
   waitingSec: number | null;
   /** 動いている行だけ、段のログが最後に更新されてからの秒（view.quietSec と同じ値）。ほかの状態・読めないときは null（省いてもよい） */
   quietSec?: number | null;
+  /** 検証の不合格の数（D0102。開発フローは差し戻し、パイプは判定の不合格の合計）。無い写しは 0 として読む */
+  fails?: number;
 }
 
 export interface RunListView {
@@ -236,6 +239,8 @@ export function summarizeRun(input: SummarizeInput, clock: ViewClock): RunRow {
       state === 'waiting' && view.reply != null ? view.reply.waitingSec : waitingNode === undefined ? null : (waitingNode.waitingSec ?? null),
     // 節を探さず view から取る（節が作られない段名でも、時系列の帯と同じ値になる）
     quietSec: state === 'running' ? (view.quietSec ?? null) : null,
+    // 検証で落ちたことが無い行は、項目を持たない（0 と同じに読む。行の形は今までと同じ）
+    ...(failCountOf(view) > 0 ? { fails: failCountOf(view) } : {}),
   };
 }
 

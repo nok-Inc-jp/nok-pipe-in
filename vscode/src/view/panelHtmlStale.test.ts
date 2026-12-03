@@ -86,7 +86,8 @@ function kindOf(tag: string): string {
   const name = /^<([a-z]+)/.exec(tag)?.[1] ?? '';
   const cls = (attrOf(tag, 'class') ?? '').split(/\s+/);
   if (name === 'g' && cls.includes('node')) return 'node';
-  if (name === 'line' && cls.includes('edge')) return 'edge';
+  // D0102 で直した：止まっているかもの印は、入る矢印（line.edge）から玉（line.train）へ移った（D0021-AC-54）
+  if (name === 'line' && cls.includes('train')) return 'train';
   if (name === 'button' && cls.includes('run-row')) return 'row';
   if (name === 'span' && cls.includes('stale-badge')) return 'badge';
   if (name === 'div' && cls.includes('stale-notice')) return 'notice';
@@ -94,11 +95,12 @@ function kindOf(tag: string): string {
   return `?${name}.${cls.join('.')}`;
 }
 const quietKinds = (out: string): string[] => quietTags(out).map(kindOf).sort();
-const SIX = ['badge', 'edge', 'gantt', 'node', 'notice', 'row'];
+// D0102 で直した：6 か所のうち「入る矢印（edge）」が「玉（train）」に替わった（残りの 5 か所はそのまま）
+const SIX = ['badge', 'gantt', 'node', 'notice', 'row', 'train'];
 
 // ---- AC-11：6 つの面に印の属性が出る ----
 
-test('D0021-AC-11: 印の対象の動いている実行の HTML に、節・入る矢印・一覧の行・バッジ・知らせ・時系列の行の 6 か所へ data-quiet・data-stale-after が出る', () => {
+test('D0021-AC-11（D0102 で直した：入る矢印を玉に）: 印の対象の動いている実行の HTML に、節・玉・一覧の行・バッジ・知らせ・時系列の行の 6 か所へ data-quiet・data-stale-after が出る', () => {
   const out = bodyOf(staleParts(staleSnapshot()));
   assert.deepEqual(quietKinds(out), SIX);
   for (const tag of quietTags(out)) {

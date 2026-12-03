@@ -15,6 +15,8 @@ import { chooseEntry, isPreviousRun, loadRunList, toListView } from '../src/app/
 import { DEFAULT_STALE_AFTER_MINUTES } from '../src/app/staleness.ts';
 import type { PipelineView, ViewClock } from '../src/domain/pipelineView.ts';
 import { REPLY_FILE_NAME, buildReplyText } from '../src/domain/replyFile.ts';
+import { DEFAULT_RUN_DISPLAY } from '../src/domain/runDisplay.ts';
+import type { RunDisplay } from '../src/domain/runDisplay.ts';
 import { parseRunRecord } from '../src/domain/runRecord.ts';
 import type { RunListView } from '../src/domain/runList.ts';
 import { HERE, makeRunKey } from '../src/domain/runs.ts';
@@ -24,6 +26,7 @@ import { renderPanelHtml, renderViewBody } from '../src/view/panelHtml.ts';
 import { budgetStateJson } from './budgetSamples.ts';
 import { chatStateJson } from './chatSamples.ts';
 import { devLogs, devStateJson } from './devSamples.ts';
+import { pipeHealStateJson, runningThreeLogs, runningThreeStateJson } from './displaySamples.ts';
 import { checkStateJson } from './checkSamples.ts';
 import type { CheckSampleKind } from './checkSamples.ts';
 import { GROUP_BASE_AT, groupLogs, groupStateJson } from './groupSamples.ts';
@@ -40,8 +43,8 @@ const NONCE = 'preview';
 // VSCode のテーマの色の仮の値（Dark Modern・Light Modern に近いもの）。作業台とパネルが使う色をすべて決める
 const COMMON = '--vscode-font-family:system-ui,"Segoe UI","Hiragino Sans","Yu Gothic",sans-serif;--vscode-font-size:13px;--vscode-editor-font-family:Consolas,"SF Mono",monospace;--vscode-button-foreground:#ffffff;--vscode-button-background:#0078d4;--vscode-button-hoverBackground:#026ec1;--vscode-focusBorder:#0078d4;';
 export const THEMES: Record<Theme, string> = {
-  dark: COMMON + '--vscode-editor-background:#1f1f1f;--vscode-foreground:#cccccc;--vscode-descriptionForeground:#9d9d9d;--vscode-editorWidget-background:#202020;--vscode-panel-border:#2b2b2b;--vscode-editorIndentGuide-background:#404040;--vscode-charts-blue:#3794ff;--vscode-charts-orange:#d18616;--vscode-charts-red:#f14c4c;--vscode-charts-green:#89d185;--vscode-charts-purple:#b180d7;--vscode-charts-yellow:#cca700;--vscode-editor-selectionBackground:#264f78;--vscode-button-secondaryBackground:#313131;--vscode-button-secondaryForeground:#cccccc;--vscode-button-secondaryHoverBackground:#3c3c3c;--vscode-input-background:#313131;--vscode-input-foreground:#cccccc;--vscode-input-border:#3c3c3c;--vscode-notifications-background:#1f1f1f;--vscode-notifications-foreground:#cccccc;--vscode-textCodeBlock-background:#2b2b2b;--vscode-list-hoverBackground:#2a2d2e;--vscode-dropdown-background:#313131;--vscode-dropdown-foreground:#cccccc;--vscode-inputValidation-errorBackground:#5a1d1d;--vscode-errorForeground:#f85149;--vscode-terminal-background:#181818;--vscode-terminal-foreground:#cccccc;--vscode-textLink-foreground:#4daafc;--vscode-list-activeSelectionBackground:#04395e;--vscode-list-activeSelectionForeground:#ffffff;--vscode-inputValidation-warningBackground:#352a05;',
-  light: COMMON + '--vscode-editor-background:#ffffff;--vscode-foreground:#3b3b3b;--vscode-descriptionForeground:#717171;--vscode-editorWidget-background:#f8f8f8;--vscode-panel-border:#e5e5e5;--vscode-editorIndentGuide-background:#d3d3d3;--vscode-charts-blue:#1a85ff;--vscode-charts-orange:#d18616;--vscode-charts-red:#e51400;--vscode-charts-green:#388a34;--vscode-charts-purple:#652d90;--vscode-charts-yellow:#bf8803;--vscode-editor-selectionBackground:#add6ff;--vscode-button-secondaryBackground:#e5e5e5;--vscode-button-secondaryForeground:#3b3b3b;--vscode-button-secondaryHoverBackground:#cccccc;--vscode-input-background:#ffffff;--vscode-input-foreground:#3b3b3b;--vscode-input-border:#cecece;--vscode-notifications-background:#ffffff;--vscode-notifications-foreground:#3b3b3b;--vscode-textCodeBlock-background:#f2f2f2;--vscode-list-hoverBackground:#f2f2f2;--vscode-dropdown-background:#ffffff;--vscode-dropdown-foreground:#3b3b3b;--vscode-inputValidation-errorBackground:#f2dede;--vscode-errorForeground:#e51400;--vscode-terminal-background:#f8f8f8;--vscode-terminal-foreground:#3b3b3b;--vscode-textLink-foreground:#005fb8;--vscode-list-activeSelectionBackground:#e8e8e8;--vscode-list-activeSelectionForeground:#000000;--vscode-inputValidation-warningBackground:#f6f0d4;',
+  dark: COMMON + '--vscode-editor-background:#1f1f1f;--vscode-foreground:#cccccc;--vscode-descriptionForeground:#9d9d9d;--vscode-editorWidget-background:#202020;--vscode-panel-border:#2b2b2b;--vscode-editorIndentGuide-background:#404040;--vscode-charts-blue:#3794ff;--vscode-charts-orange:#d18616;--vscode-charts-red:#f14c4c;--vscode-terminal-ansiCyan:#29b8db;--vscode-charts-green:#89d185;--vscode-charts-purple:#b180d7;--vscode-charts-yellow:#cca700;--vscode-editor-selectionBackground:#264f78;--vscode-button-secondaryBackground:#313131;--vscode-button-secondaryForeground:#cccccc;--vscode-button-secondaryHoverBackground:#3c3c3c;--vscode-input-background:#313131;--vscode-input-foreground:#cccccc;--vscode-input-border:#3c3c3c;--vscode-notifications-background:#1f1f1f;--vscode-notifications-foreground:#cccccc;--vscode-textCodeBlock-background:#2b2b2b;--vscode-list-hoverBackground:#2a2d2e;--vscode-dropdown-background:#313131;--vscode-dropdown-foreground:#cccccc;--vscode-inputValidation-errorBackground:#5a1d1d;--vscode-errorForeground:#f85149;--vscode-terminal-background:#181818;--vscode-terminal-foreground:#cccccc;--vscode-textLink-foreground:#4daafc;--vscode-list-activeSelectionBackground:#04395e;--vscode-list-activeSelectionForeground:#ffffff;--vscode-inputValidation-warningBackground:#352a05;',
+  light: COMMON + '--vscode-editor-background:#ffffff;--vscode-foreground:#3b3b3b;--vscode-descriptionForeground:#717171;--vscode-editorWidget-background:#f8f8f8;--vscode-panel-border:#e5e5e5;--vscode-editorIndentGuide-background:#d3d3d3;--vscode-charts-blue:#1a85ff;--vscode-charts-orange:#d18616;--vscode-charts-red:#e51400;--vscode-terminal-ansiCyan:#00b8b8;--vscode-charts-green:#388a34;--vscode-charts-purple:#652d90;--vscode-charts-yellow:#bf8803;--vscode-editor-selectionBackground:#add6ff;--vscode-button-secondaryBackground:#e5e5e5;--vscode-button-secondaryForeground:#3b3b3b;--vscode-button-secondaryHoverBackground:#cccccc;--vscode-input-background:#ffffff;--vscode-input-foreground:#3b3b3b;--vscode-input-border:#cecece;--vscode-notifications-background:#ffffff;--vscode-notifications-foreground:#3b3b3b;--vscode-textCodeBlock-background:#f2f2f2;--vscode-list-hoverBackground:#f2f2f2;--vscode-dropdown-background:#ffffff;--vscode-dropdown-foreground:#3b3b3b;--vscode-inputValidation-errorBackground:#f2dede;--vscode-errorForeground:#e51400;--vscode-terminal-background:#f8f8f8;--vscode-terminal-foreground:#3b3b3b;--vscode-textLink-foreground:#005fb8;--vscode-list-activeSelectionBackground:#e8e8e8;--vscode-list-activeSelectionForeground:#000000;--vscode-inputValidation-warningBackground:#f6f0d4;',
 };
 
 /** 画面用の見本の記録の置き場所（<リポジトリ>/tests/fixtures/showcase）。 */
@@ -103,12 +106,26 @@ export const PANEL_PAGES: readonly [string, Theme][] = [
   ['run-panel-dev-dark', 'dark'],
   ['run-panel-reply-runs-light', 'light'],
   ['run-panel-reply-runs-dark', 'dark'],
+  ['run-panel-display-train-light', 'light'],
+  ['run-panel-display-train-dark', 'dark'],
+  ['run-panel-display-fill-dark', 'dark'],
+  ['run-panel-display-none-dark', 'dark'],
+  ['run-panel-display-heal-light', 'light'],
+  ['run-panel-display-heal-dark', 'dark'],
 ];
 
 /** 並列の枠の見本のページ（run-panel-group-<種類>-<テーマ>）の種類。ほかのページなら null。 */
 export function groupSampleKind(page: string): GroupSampleKind | null {
   const m = /^run-panel-group-(running|failed|old)-/.exec(page);
   return m === null ? null : (m[1] as GroupSampleKind);
+}
+
+/** 表示の設定の見本のページ（run-panel-display-<種類>-<テーマ>）の種類（D0102）：train・fill・none・heal。ほかのページなら null。 */
+export type DisplaySampleKind = 'train' | 'fill' | 'none' | 'heal';
+
+export function displaySampleKind(page: string): DisplaySampleKind | null {
+  const m = /^run-panel-display-(train|fill|none|heal)-/.exec(page);
+  return m === null ? null : (m[1] as DisplaySampleKind);
 }
 
 /** 判定の見本のページ（run-panel-check-<種類>-<テーマ>）の種類。ほかのページなら null。 */
@@ -738,16 +755,18 @@ export async function readRunsView(workspace: string, clock: ViewClock, options:
 export function panelRunsPreviewHtml(
   entries: readonly RunsPreviewEntry[],
   theme: Theme,
-  options: { staleAfterSec?: number | null; next?: RunsPreviewEntry; recordPosted?: boolean; recordFull?: boolean } = {},
+  options: { staleAfterSec?: number | null; next?: RunsPreviewEntry; recordPosted?: boolean; recordFull?: boolean; display?: RunDisplay } = {},
 ): string {
   const staleAfterSec = options.staleAfterSec ?? null;
+  // 表示の設定（D0102）。渡さなければ既定（train・arrow）
+  const display = options.display ?? DEFAULT_RUN_DISPLAY;
   const record = options.recordPosted === true;
   // recordFull が true のときは、送られた知らせのオブジェクトをそのまま window.__posted に貯める（返事の知らせの動作・直してほしい点まで見る。D0079）
   const full = options.recordFull === true;
   const initial = entries.find((e) => e.selected) ?? entries[0];
   if (initial === undefined) throw new Error('一覧の見本の行がありません');
   const bodies: Record<string, string> = {};
-  for (const e of entries) bodies[e.key] = renderViewBody(e.view, e.listView, staleAfterSec);
+  for (const e of entries) bodies[e.key] = renderViewBody(e.view, e.listView, staleAfterSec, display);
   // 本体の HTML を文字として埋める。< は < にして、</script> などでページが切れないようにする
   const json = JSON.stringify(bodies).replace(/</g, '\\u003c');
   const stub =
@@ -755,10 +774,10 @@ export function panelRunsPreviewHtml(
     `return()=>({postMessage(m){${full ? "if(m&&typeof m==='object')window.__posted.push(m);" : record ? "if(m&&typeof m.type==='string')window.__posted.push(m.type);" : ''}` +
     `if(m&&m.type==='selectRun'&&typeof BODIES[m.id]==='string')window.postMessage({type:'render',html:BODIES[m.id]},'*')}})})();</script>`;
   // 関数で置き換える（埋める文字に本体の HTML が入る。$ を置き換えの特別な書き方と取り違えない）
-  const page = withTheme(renderPanelHtml(initial.view, NONCE, initial.listView, staleAfterSec), theme).replace('<body>', () => `<body>\n${stub}`);
+  const page = withTheme(renderPanelHtml(initial.view, NONCE, initial.listView, staleAfterSec, display), theme).replace('<body>', () => `<body>\n${stub}`);
   const next = options.next;
   if (next === undefined) return page;
-  const helper = previewNextScript(renderViewBody(next.view, next.listView, staleAfterSec));
+  const helper = previewNextScript(renderViewBody(next.view, next.listView, staleAfterSec, display));
   return page.replace('</body>', () => `${helper}\n</body>`);
 }
 
@@ -934,4 +953,82 @@ export async function artifactsPageHtml(dest: string, theme: Theme): Promise<str
   const next = updated.find((e) => e.key === here);
   if (next === undefined) throw new Error('更新後の見本に開発フローの行がありません');
   return panelRunsPreviewHtml(entries, theme, { staleAfterSec: STALE_AFTER_SEC, recordPosted: true, next });
+}
+
+// ---- 表示の設定の見本（D0102）-----------------------------------------------------------------
+// 設定ごとの見本のページ：train・fill・none は、動いている開発フロー（直下）・並列の枠で 3 段が動く実行・確認待ち・終わった実行。
+// heal は、開発フローの 1 回不合格 → 合格（直下）・パイプの 2 回不合格 → 合格・不合格で終わった実行。木は一時フォルダ（dest）の中だけに作る。tests/fixtures/ には何も足さない・書かない。
+
+const DISPLAY_OF: Readonly<Record<DisplaySampleKind, RunDisplay>> = {
+  train: { motion: 'train', retry: 'arrow' },
+  fill: { motion: 'fill', retry: 'arrow' },
+  none: { motion: 'none', retry: 'arrow' },
+  heal: { motion: 'train', retry: 'heal' },
+};
+
+/** 表示の設定の見本の木を dest の中に作る。now は見本の「今」（動いている段が始まってから RUNNING_SEC 秒後）。 */
+export async function buildDisplayTree(dest: string, kind: DisplaySampleKind): Promise<{ workspace: string; now: number }> {
+  const workspace = path.join(dest, 'main');
+  const here = path.join(workspace, 'docs', 'pipeline');
+  await writeMainGit(workspace);
+  const now = Date.parse(GROUP_BASE_AT) + RUNNING_SEC * 1000;
+  const HOUR = 3_600_000;
+  if (kind === 'heal') {
+    // 開発フロー：検証が 1 回不合格 → 合格（画面用の見本の「完了」）。パイプ：判定が 2 回不合格 → 合格。不合格で終わった開発フロー
+    await copyRun(SHOWCASE_DIR, here, { shiftMs: -3 * HOUR, name: 'CSV 出力を足す（1 回やり直し）', sessionId: '4c7e1a90-5b2d-4f38-8a6c-1d9e0b3f7a52' });
+    const pipe = path.join(here, 'diagram-pipe');
+    await mkdir(pipe, { recursive: true });
+    await writeFile(path.join(pipe, 'state.json'), pipeHealStateJson(), 'utf8');
+    await writeFile(path.join(pipe, '00_input.md'), '判定で 2 回やり直して合格したパイプの見本\n', 'utf8');
+    await copyRun(SHOWCASE_DIR, path.join(here, 'dev-failed'), {
+      shiftMs: -26 * HOUR,
+      name: '一覧の並び替え（不合格で終わった）',
+      sessionId: '8b3d6f21-9e4a-4c07-b1d5-2a7c0e9f3b64',
+      patch: { final: 'TEST_FAILED' },
+    });
+    return { workspace, now };
+  }
+  const runningAt = await startOfLiveness(RUNNING_DIR);
+  const waitingSince = await startOfLiveness(WAITING_DIR);
+  if (runningAt === null || waitingSince === null) throw new Error('見本の記録に、動いている段か待ち始めの時刻がありません');
+  // 直下：動いている開発フロー（今の RUNNING_SEC 秒前に段が始まった。ログの更新は「今」で、更新なしの印は出ない）
+  await copyRun(RUNNING_DIR, here, {
+    shiftMs: now - RUNNING_SEC * 1000 - Date.parse(runningAt),
+    name: '設計図をそろえる',
+    sessionId: '3a6f8e02-1d5b-4c97-a0e4-8b2c6d1f9a75',
+    artifactsAtMs: now,
+  });
+  await setLogTimes(here, now);
+  // 並列の枠の中で 3 段が同時に動く実行
+  const group = path.join(here, 'group-running');
+  await mkdir(path.join(group, 'logs'), { recursive: true });
+  await writeFile(path.join(group, 'state.json'), runningThreeStateJson(), 'utf8');
+  await writeFile(path.join(group, '00_input.md'), '並列の枠の中で 3 段が同時に動く見本\n', 'utf8');
+  for (const log of runningThreeLogs()) await writeFile(path.join(group, 'logs', log.fileName), log.text, 'utf8');
+  await setLogTimes(group, now);
+  // 確認待ち（待ち始めが今の 40 秒前）と、終わった実行
+  await copyRun(WAITING_DIR, path.join(here, 'spec-qa'), {
+    shiftMs: now - WAITING_SEC * 1000 - Date.parse(waitingSince),
+    name: '仕様の QA を回す',
+    sessionId: '7f3c9a21-4b6e-4d0a-9c1e-2a8b5d0e6f13',
+    patch: { pipe: 'spec-qa' },
+  });
+  await copyRun(SHOWCASE_DIR, path.join(here, 'survey'), {
+    shiftMs: -3 * HOUR,
+    name: 'アンケートを集計する',
+    sessionId: 'c5b0e7a9-2f4d-4a61-9e3c-6d8f1b2a0c57',
+    patch: { pipe: 'survey' },
+  });
+  return { workspace, now };
+}
+
+/**
+ * 表示の設定の確認用ページ。木を dest の中に組み立て、本番と同じ読み取りで読み、設定（train・fill・none・heal）で一覧のページにする。
+ * 初めに見るのは直下の開発フロー。画面の確認の手順は docs/pipeline/03_red_tests.md（AC-26〜28）。
+ */
+export async function displayPageHtml(dest: string, kind: DisplaySampleKind, theme: Theme): Promise<string> {
+  const { workspace, now } = await buildDisplayTree(dest, kind);
+  const clock: ViewClock = { nowMs: now, localOffsetMin: 0 };
+  const entries = await readRunsView(workspace, clock, { selected: makeRunKey(HERE, '') });
+  return panelRunsPreviewHtml(entries, theme, { staleAfterSec: STALE_AFTER_SEC, display: DISPLAY_OF[kind] });
 }

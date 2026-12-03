@@ -28,6 +28,9 @@ function textsWithClass(markup: string, cls: string): { attrs: string; inner: st
     .filter((e) => new RegExp(`class="[^"]*\\b${cls}\\b[^"]*"`).test(e.attrs));
 }
 const lineTags = (svg: string): string[] => [...svg.matchAll(/<line\b[^>]*>/g)].map((m) => m[0]);
+/** D0102 で足した：玉（line.train）と、普通の線（line.edge）に分ける（点の流れ is-flowing は玉に替わった） */
+const trainTags = (svg: string): string[] => lineTags(svg).filter((tag) => /\bclass="train"/.test(tag));
+const edgeTags = (svg: string): string[] => lineTags(svg).filter((tag) => /\bclass="edge"/.test(tag));
 
 // ---- 節の組み立て（domain が作る形を手で書く） ----
 
@@ -169,21 +172,15 @@ test('D0021-AC-25: CSS：.node.is-stale の枠（.shape）が点線になる（s
   assert.ok(rule, '.node.is-stale .shape に stroke-dasharray がある');
 });
 
-test('D0021-AC-25: CSS：no-preference の中の .node.is-stale .shape が animation: none で、脈打ち（pulse）の規則に勝つ', () => {
+// D0102 で直した：脈打ち（pulse）は光の面（.glow。動かない面）に替わった。止まっているかもの規則が勝つ守りは、光の面を隠す規則で確かめる。
+test('D0021-AC-25（D0102 で直した）: CSS：.node.is-stale .glow は display: none で、光の面を見せる規則（no-preference の中の .flow:not(.is-still) .glow）に勝つ。脈打ちの規則（pulse）は無い', () => {
   const rules = flatRules(panelCss());
-  const stop = rules.find(
-    (r) =>
-      r.media !== null &&
-      NO_PREFERENCE.test(r.media) &&
-      hasToken(lastCompound(r.selector), 'shape') &&
-      hasToken(r.selector, 'is-stale') &&
-      !hasToken(r.selector, 'is-picked') &&
-      /animation\s*:\s*none\b/.test(r.body),
-  );
-  assert.ok(stop, 'no-preference の中に .node.is-stale .shape { animation: none } がある');
-  const pulse = rules.find((r) => /animation\s*:[^;]*\bpulse\b/.test(r.body));
-  assert.ok(pulse, '脈打ちの規則がある（今のまま）');
-  assert.ok(beats(stop, pulse), `止める規則（${stop.selector}）が脈打ちの規則（${pulse.selector}）に勝つ`);
+  assert.equal(rules.find((r) => /animation\s*:[^;]*\bpulse\b/.test(r.body)), undefined, '脈打ちの規則は無い（まだ残っている）');
+  const stop = rules.find((r) => hasToken(r.selector, 'is-stale') && hasToken(lastCompound(r.selector), 'glow') && decl(r.body, 'display') === 'none');
+  assert.ok(stop, '.node.is-stale .glow { display: none } の規則がある（まだ無い）');
+  const show = rules.find((r) => r.media !== null && NO_PREFERENCE.test(r.media) && hasToken(lastCompound(r.selector), 'glow') && !hasToken(r.selector, 'is-stale'));
+  assert.ok(show, '光の面を見せる規則がある（まだ無い）');
+  assert.ok(beats(stop, show), `止める規則（${stop.selector}）が見せる規則（${show.selector}）に勝つ`);
 });
 
 test('D0021-AC-25: 動き（animation・@keyframes）は、足したあとも prefers-reduced-motion: no-preference の中だけにある（守る）', () => {
@@ -209,14 +206,13 @@ for (const [label, nodes] of NO_MARK) {
   });
 }
 
-test('D0021-AC-26: 動いている段で quietSec が null のとき、入る矢印は今までどおり流れ（is-flowing）、印の属性は付かない（対照：quietSec が数なら、流れる矢印に属性が付く）', () => {
-  const flowing = (svg: string): string[] => lineTags(svg).filter((tag) => /\bis-flowing\b/.test(tag));
+test('D0021-AC-26（D0102 で直した）: 動いている段で quietSec が null のとき、玉（line.train）は今までどおり出て、印の属性は付かない（対照：quietSec が数なら、玉に属性が付く）', () => {
   assert.ok(
-    flowing(stale()).some((tag) => /\sdata-quiet="612"/.test(tag)),
-    '対照：quietSec が数なら、流れる矢印に属性が付く',
+    trainTags(stale()).some((tag) => /\sdata-quiet="612"/.test(tag)),
+    '対照：quietSec が数なら、玉に属性が付く（まだ無い）',
   );
   const svg = renderFlowSvg(withQuiet(running(), null), new Set(), AFTER);
-  assert.ok(flowing(svg).length >= 1, '入る矢印は今までどおり流れる');
+  assert.ok(trainTags(svg).length >= 1, '玉は今までどおり出る（まだ無い）');
   assert.doesNotMatch(svg, /data-quiet|data-stale-after/);
 });
 
@@ -239,32 +235,28 @@ test('D0021-AC-11: 目安が「印なし」（null・渡さない）のときは
 
 // ---- AC-54：入る矢印 ----
 
-test('D0021-AC-54: 動いている段へ入る矢印（line.edge.is-flowing）にだけ、節と同じ値の data-quiet・data-stale-after が付く', () => {
+test('D0021-AC-54（D0102 で直した）: 動いている段へ入る線の上の玉（line.train）にだけ、節と同じ値の data-quiet・data-stale-after が付く（10 本の普通の線には付かない）', () => {
   const svg = stale();
-  const lines = lineTags(svg);
-  assert.equal(lines.length, 10);
-  const into = runningView(83).nodes.findIndex((n) => n.id === 'design') - 1;
+  const edges = edgeTags(svg);
+  assert.equal(edges.length, 10);
+  for (const tag of edges) assert.doesNotMatch(tag, /data-quiet|data-stale-after|is-flowing/, '普通の線には印も点の流れも付かない（まだ is-flowing が残っている）');
+  const trains = trainTags(svg);
+  assert.equal(trains.length, 1, '玉は 1 つ（まだ無い）');
   const group = openTag(nodeGroup(svg, 'design'));
-  lines.forEach((tag, i) => {
-    if (i === into) {
-      assert.match(tag, /\bis-flowing\b/);
-      assert.equal(attrOf(tag, 'data-quiet'), attrOf(group, 'data-quiet'), '節と同じ基準の秒');
-      assert.equal(attrOf(tag, 'data-stale-after'), attrOf(group, 'data-stale-after'), '節と同じ目安の秒');
-      assert.equal(attrOf(tag, 'data-quiet'), '612');
-      assert.equal(attrOf(tag, 'data-stale-after'), '600');
-    } else {
-      assert.doesNotMatch(tag, /data-quiet|data-stale-after/, `${i} 本目の矢印は動いている段へ入らない`);
-    }
-  });
-  assert.equal(count(svg, /data-quiet=/g), 2, '節の 1 か所と、入る矢印の 1 か所だけ');
+  const tag = trains[0]!;
+  assert.equal(attrOf(tag, 'data-quiet'), attrOf(group, 'data-quiet'), '節と同じ基準の秒');
+  assert.equal(attrOf(tag, 'data-stale-after'), attrOf(group, 'data-stale-after'), '節と同じ目安の秒');
+  assert.equal(attrOf(tag, 'data-quiet'), '612');
+  assert.equal(attrOf(tag, 'data-stale-after'), '600');
+  assert.equal(count(svg, /data-quiet=/g), 2, '節の 1 か所と、玉の 1 か所だけ');
 });
 
-test('D0021-AC-54: 始まりの時刻が読めない（Prompt に at が無く is-flowing が付かない）ときは、矢印に属性も is-flowing も付かない（対照：at のある図は付く）', () => {
-  assert.ok(lineTags(stale()).some((tag) => /\bis-flowing\b/.test(tag) && /\sdata-quiet="612"/.test(tag)), '対照：at のある図の流れる矢印には付く');
+test('D0021-AC-54（D0102 で直した）: 始まりの時刻が読めない（Prompt に at が無く玉が付かない）ときは、線に属性も玉も付かない（対照：at のある図は玉に付く）', () => {
+  assert.ok(trainTags(stale()).some((tag) => /\sdata-quiet="612"/.test(tag)), '対照：at のある図の玉には付く（まだ無い）');
   const nodes = withQuiet(viewAt(runningSnapshot({ omitAt: true }), 83).nodes, 612);
   const lines = lineTags(renderFlowSvg(nodes, new Set(), AFTER));
   assert.equal(lines.length, 10);
-  for (const tag of lines) assert.doesNotMatch(tag, /is-flowing|data-quiet|data-stale-after/);
+  for (const tag of lines) assert.doesNotMatch(tag, /is-flowing|class="train"|data-quiet|data-stale-after/);
 });
 
 test('D0021-AC-35: Prompt に at が無い（経過が出ない）動いている節にも、更新なしの印は出る（矢印は出ない）', () => {
@@ -275,25 +267,14 @@ test('D0021-AC-35: Prompt に at が無い（経過が出ない）動いてい�
   assert.doesNotMatch(group, /data-elapsed="83"/, '経過の要素は出ない（D0017-AC-19）');
 });
 
-test('D0021-AC-54: CSS：no-preference の中で .edge.is-flowing.is-stale が animation: none・stroke-dasharray: none（流れる点が止まり、線は見えたまま）', () => {
+// D0102 で直した：流れる点（is-flowing・animation: flow）は玉に替わった。止まっているかもの玉は隠れる（線そのものは普通の edge のまま見える）。
+test('D0021-AC-54（D0102 で直した）: CSS：.train.is-stale は display: none で、玉の動きの規則（animation: train）に勝つ。点の流れの規則（flow）は無い', () => {
   const rules = flatRules(panelCss());
-  const stop = rules.find(
-    (r) =>
-      r.media !== null &&
-      NO_PREFERENCE.test(r.media) &&
-      hasToken(lastCompound(r.selector), 'edge') &&
-      hasToken(r.selector, 'is-flowing') &&
-      hasToken(r.selector, 'is-stale'),
-  );
-  assert.ok(stop, 'no-preference の中に .edge.is-flowing.is-stale の規則がある');
-  assert.match(stop.body, /animation\s*:\s*none\b/);
-  assert.equal(decl(stop.body, 'stroke-dasharray'), 'none');
-  // 線は見えたまま
-  assert.doesNotMatch(stop.body, /display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0\s*(;|$)/);
-  const width = decl(stop.body, 'stroke-width');
-  assert.ok(width === null || Number.parseFloat(width) > 0, `線の太さ ${String(width)}`);
-  // 流れる点の規則（animation: flow）に勝つ
-  const flowing = rules.find((r) => /animation\s*:[^;]*\bflow\b/.test(r.body));
-  assert.ok(flowing, '流れる点の規則がある（今のまま）');
-  assert.ok(beats(stop, flowing), `止める規則（${stop.selector}）が流れる点の規則（${flowing.selector}）に勝つ`);
+  assert.equal(rules.find((r) => hasToken(r.selector, 'is-flowing')), undefined, '点の流れの規則は無い（まだ残っている）');
+  const stop = rules.find((r) => hasToken(lastCompound(r.selector), 'train') && hasToken(r.selector, 'is-stale'));
+  assert.ok(stop, '.train.is-stale の規則がある（まだ無い）');
+  assert.equal(decl(stop.body, 'display'), 'none');
+  const moving = rules.find((r) => /animation\s*:[^;]*\btrain\b/.test(r.body));
+  assert.ok(moving, '玉の動きの規則がある（まだ無い）');
+  assert.ok(beats(stop, moving), `止める規則（${stop.selector}）が玉の動きの規則（${moving.selector}）に勝つ`);
 });

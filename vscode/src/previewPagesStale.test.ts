@@ -80,10 +80,11 @@ async function readTree(pages: Pages, dest: string, tree?: TreeOptions, selected
   return (await pages.readRunsView(workspace, await previewNow(pages), selected === undefined ? undefined : { selected })) as Entry[];
 }
 
-// 6 つの面（節・入る矢印・一覧の行・バッジ・知らせ・時系列の行）。一覧の行は diagrams の行を見る。
+// 6 つの面（節・玉・一覧の行・バッジ・知らせ・時系列の行）。一覧の行は diagrams の行を見る。
+// D0102 で直した：入る矢印の点の流れ（line.edge.is-flowing.is-stale）は、玉（line.train.is-stale）に替わった。
 const SURFACES: readonly (readonly [string, string])[] = [
   ['図の節', 'g.node.is-stale'],
-  ['入る矢印', 'line.edge.is-flowing.is-stale'],
+  ['玉', 'line.train.is-stale'],
   ['一覧の行', `button.run-row.is-stale[data-run="${DIAGRAMS}"]`],
   ['詳細のバッジ', 'span.badge.stale-badge.is-stale'],
   ['詳細の知らせ', 'div.notice.stale-notice.is-stale'],
@@ -266,7 +267,7 @@ test('D0021-AC-39: readRunsView の options.selected で、初めに選ぶ行を
   });
 });
 
-test('D0021-AC-39: 動かす側：更新なしの見本（diagrams が目安を 12 秒越え）を renderPanelHtml(目安 600) で組んで起動すると、6 つの面のそれぞれに is-stale が付く', async () => {
+test('D0021-AC-39（D0102 で直した）: 動かす側：更新なしの見本（diagrams が目安を 12 秒越え）を renderPanelHtml(目安 600) で組んで起動すると、6 つの面のそれぞれに is-stale が付く', async () => {
   const pages = await loadPages();
   await withTempDir(async (dest) => {
     const entries = await readTree(pages, dest, TREE_STALE, DIAGRAMS);
@@ -366,7 +367,7 @@ test('D0021-AC-40: PANEL_PAGES に run-panel-stale-soon-dark があり、panelKi
   assert.equal(panelKind('run-panel-stale-dark'), 'stale');
 });
 
-test('D0021-AC-40: 動かす側：diagrams の quietSec は 595。起動直後と 4 秒後は is-stale が無く、5 秒後に 6 つの面に付く。更新後の本体を送ると 0 個になる', async () => {
+test('D0021-AC-40（D0102 で直した）: 動かす側：diagrams の quietSec は 595。起動直後と 4 秒後は is-stale が無く、5 秒後に 6 つの面に付く。更新後の本体を送ると 0 個になる', async () => {
   const pages = await loadPages();
   await withTempDir(async (dest) => {
     const soon = entryOf(await readTree(pages, dest, { diagramsQuietSec: 595, fixLoginQuietSec: 0 }, DIAGRAMS), DIAGRAMS);

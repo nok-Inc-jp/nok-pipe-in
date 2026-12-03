@@ -68,17 +68,17 @@ function openTags(html: string, tag: string, cls: string): string[] {
 const hasMark = (tag: string, quiet: number, after: number): boolean =>
   tag.includes(`data-quiet="${quiet}"`) && tag.includes(`data-stale-after="${after}"`);
 
-/** 動いている段（design）へ入る、流れる矢印（line.edge.is-flowing）。 */
-const flowingArrows = (body: string): string[] => openTags(body, 'line', 'edge').filter((t) => /\bclass="[^"]*\bis-flowing\b/.test(t));
+/** D0102 で直した：動いている段（design）へ入る線の上の玉（line.train）。点の流れ（line.edge.is-flowing）は玉に替わった。 */
+const flowingArrows = (body: string): string[] => openTags(body, 'line', 'train');
 
-type Surface = '節' | '入る矢印' | '一覧の行' | '詳細のバッジ' | '詳細の知らせ' | '時系列の帯';
+type Surface = '節' | '玉' | '一覧の行' | '詳細のバッジ' | '詳細の知らせ' | '時系列の帯';
 
 /** 面ごとに、印（data-quiet と data-stale-after を持つ要素）が出ているか。 */
 function markedSurfaces(body: string, quiet: number, after: number): Record<Surface, boolean> {
   const has = (tags: string[]): boolean => tags.some((t) => hasMark(t, quiet, after));
   return {
     節: has(openTags(body, 'g', 'node').filter((t) => t.includes('data-node="design"'))),
-    入る矢印: has(flowingArrows(body)),
+    玉: has(flowingArrows(body)),
     一覧の行: has(openTags(body, 'button', 'run-row')),
     詳細のバッジ: has(openTags(body, 'span', 'stale-badge')),
     詳細の知らせ: has(openTags(body, 'div', 'stale-notice').filter((t) => /\brole="status"/.test(t))),
@@ -134,12 +134,12 @@ for (const kind of OLD_SHAPE_KINDS) {
     });
   }
 
-  test(`D0021-AC-35: ${label}記録では、入る矢印は ${arrow ? '流れて（is-flowing）印の属性が付く' : '元から流れず（is-flowing が無い）、属性も付かない（対照：節には印が出る）'}`, () => {
+  test(`D0021-AC-35（D0102 で直した）: ${label}記録では、玉は ${arrow ? '出て（line.train）印の属性が付く' : '元から出ず（玉が無い）、属性も付かない（対照：節には印が出る）'}`, () => {
     const body = build(oldShapeSnapshot(kind)).body;
-    assert.equal(flowingArrows(body).length, arrow ? 1 : 0, '流れる矢印（is-flowing）の数は、今までどおり');
+    assert.equal(flowingArrows(body).length, arrow ? 1 : 0, '玉（line.train）の数は、今までの流れる矢印と同じ');
     const marks = markedSurfaces(body, QUIET_OVER_SEC, STALE_AFTER_SEC);
     assert.equal(marks['節'], true, '対照：節には印が出ている');
-    assert.equal(marks['入る矢印'], arrow);
+    assert.equal(marks['玉'], arrow);
   });
 
   test(`D0021-AC-35: ${label}記録では、時系列の行の属性は ${gantt ? '出る' : '出ない（「時刻の記録がありません」のまま。対照：節には印が出る）'}`, () => {

@@ -208,16 +208,21 @@ test('D0063-AC-09: 枠の中の段に判定があるとき、段からその判�
   assert.equal(total.length, 4, '枠の外側の矢印は前後の 4 本');
 });
 
-test('D0063-AC-09: 枠の中に動いている段があるとき、枠へ入る矢印にだけ流れる点の印（is-flowing）が付く', () => {
+// D0102 で直した：流れる点の印（is-flowing）は玉（line.train）1 つに替わった。枠へ入る線の上にだけ玉が 1 つ付く（枠から出る線には付かない）。
+test('D0063-AC-09（D0102 で直した）: 枠の中に動いている段があるとき、枠へ入る線の上にだけ玉が 1 つ付く', () => {
   const view = groupView([runEntry('survey', 1)]);
   const nodes = view.nodes.map((n) => (n.id === 'flow' ? { ...n, status: 'running' as const, runningSec: 12 } : n));
   const svg = svgOf(view, { nodes });
   const box = frameRect(frameG(svg, 'draw'), 'frame-box');
   const edges = edgesOf(svg);
   const entering = edges.find((e) => Math.abs(e.y2 - (box.y - 2)) <= 2);
+  assert.ok(entering !== undefined, '枠へ入る矢印がある');
+  assert.ok(edges.every((e) => !e.cls.includes('is-flowing')), '点の流れの印はどの線にも無い（まだ残っている）');
+  const trains = [...svg.matchAll(/<line class="train"[^>]*>/g)].map((m) => ({ x1: num(m[0], 'x1'), y1: num(m[0], 'y1'), x2: num(m[0], 'x2'), y2: num(m[0], 'y2') }));
+  assert.equal(trains.length, 1, '玉は 1 つ（まだ無い）');
+  assert.deepEqual(trains[0], { x1: entering.x1, y1: entering.y1, x2: entering.x2, y2: entering.y2 }, '枠へ入る線と同じ座標');
   const leaving = edges.find((e) => Math.abs(e.y1 - (box.y + box.h)) <= 1);
-  assert.ok(entering?.cls.includes('is-flowing'), `枠へ入る矢印: ${entering?.cls}`);
-  assert.ok(!leaving?.cls.includes('is-flowing'), `枠から出る矢印: ${leaving?.cls}`);
+  assert.notDeepEqual(trains[0], leaving === undefined ? null : { x1: leaving.x1, y1: leaving.y1, x2: leaving.x2, y2: leaving.y2 }, '枠から出る線の上ではない');
 });
 
 test('D0063-AC-09: 枠の無い記録の矢印は、節と節の間に 1 本ずつ（今のまま）。今のまま通る。守る', () => {

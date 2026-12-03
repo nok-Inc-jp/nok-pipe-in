@@ -8,6 +8,9 @@
 // 実際にスクロールする外側の枠（<main class="detail">・「成果物」と「エージェント・スキル」のタブパネル）は data-scroll を持ち、パネルのスクリプトが描き直しのあとも位置を覚える。
 import { WAITING_MESSAGE, pickableLogStages, reasonNodeIds, terminalFor } from '../domain/pipelineView.ts';
 import type { Elapsed, PipelineView, TerminalView } from '../domain/pipelineView.ts';
+import { healedNodes } from '../domain/retryTrace.ts';
+import { DEFAULT_RUN_DISPLAY } from '../domain/runDisplay.ts';
+import type { RunDisplay } from '../domain/runDisplay.ts';
 import { UNAVAILABLE_COST_TEXT, stateWord } from '../domain/runList.ts';
 import type { RunListView, RunRow } from '../domain/runList.ts';
 import type { OutputItem } from '../domain/stageLog.ts';
@@ -78,6 +81,11 @@ ${REPLY_STYLE}
 .zoom-bar { position: sticky; top: 0; z-index: 1; flex: none; align-self: flex-end; display: flex; gap: 2px; background: var(--vscode-editor-background); }
 .zoom-bar button { min-width: 28px; min-height: 24px; padding: 2px 6px; border: 1px solid var(--vscode-panel-border); border-radius: 4px; background: transparent; color: var(--vscode-foreground); font: inherit; font-variant-numeric: tabular-nums; cursor: pointer; }
 .zoom-bar button:focus-visible { outline: 2px solid var(--vscode-focusBorder); outline-offset: -2px; }
+.diagram-bars { position: sticky; top: 0; z-index: 1; flex: none; align-self: flex-end; display: flex; align-items: center; gap: 8px; background: var(--vscode-editor-background); }
+.display-bar { display: flex; gap: 2px; }
+.display-bar button { min-height: 24px; padding: 2px 8px; border: 1px solid var(--vscode-panel-border); border-radius: 4px; background: transparent; color: var(--vscode-foreground); font: inherit; font-size: 12px; cursor: pointer; }
+.display-bar button[aria-pressed="true"] { background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); border-color: var(--vscode-focusBorder); }
+.display-bar button:focus-visible { outline: 2px solid var(--vscode-focusBorder); outline-offset: -2px; }
 .pane-right { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
 .pane-output { flex: 0 0 34%; min-height: 0; display: flex; flex-direction: column; }
 .pane-gantt { flex: 1 1 auto; min-height: 0; overflow: auto; border: 1px solid var(--vscode-panel-border); border-radius: 6px; padding: 8px; box-sizing: border-box; }
@@ -342,10 +350,27 @@ const ZOOM_BAR =
   '<button type="button" data-zoom="in" data-keep="zoom:in" aria-label="図を大きく">＋</button>' +
   '</div>';
 
-function renderDiagramPanel(view: PipelineView, staleAfterSec: number | null): string {
+// 図の表示のボタン（D0102）。「動きを止める」は動きの設定が none でないときだけ。「表示の設定」はいつも出す。
+// 押したときの動き（止める・戻す・動きを減らすで隠す）と設定画面を開く知らせは panelScript.ts。
+function renderDisplayBar(display: RunDisplay): string {
+  const stop =
+    display.motion === 'none'
+      ? ''
+      : '<button type="button" data-motion-stop data-keep="motion-stop" aria-pressed="false">動きを止める</button>';
+  return (
+    '<div class="display-bar" role="group" aria-label="図の表示">' +
+    stop +
+    '<button type="button" data-display-settings data-keep="display-settings">表示の設定</button>' +
+    '</div>'
+  );
+}
+
+function renderDiagramPanel(view: PipelineView, staleAfterSec: number | null, display: RunDisplay): string {
+  // 失敗の跡（heal）のときだけ、やり直しで合格した判定の節を図に渡す
+  const opts = { motion: display.motion, retry: display.retry, healed: display.retry === 'heal' ? healedNodes(view) : new Map<string, number>() };
   return (
     '<div class="split">' +
-    `<div class="pane-diagram" data-scroll="diagram">${ZOOM_BAR}${renderFlowSvg(view.nodes, new Set(reasonNodeIds(view)), staleAfterSec, view.frames)}` +
+    `<div class="pane-diagram" data-scroll="diagram"><div class="diagram-bars">${renderDisplayBar(display)}${ZOOM_BAR}</div>${renderFlowSvg(view.nodes, new Set(reasonNodeIds(view)), staleAfterSec, view.frames, opts)}` +
     `${renderWarnings(view.warnings)}${renderReasons(view)}${renderTimes(view)}</div>` +
     `<div class="pane-right">${renderTerminal(view, view.terminal)}${renderStageTerminals(view)}` +
     `<section class="pane-gantt" data-scroll="gantt">${renderGantt(view.gantt, staleAfterSec)}</section></div>` +
@@ -357,7 +382,12 @@ function renderDiagramPanel(view: PipelineView, staleAfterSec: number | null): s
  * パネルの本体：上のバー・左の一覧・右の詳細。一覧は行が 0・1 つでも出す。
  * staleAfterSec は「止まっているかも」の目安の秒（D0021）。null なら更新なしの印は出さない。
  */
-export function renderShell(view: PipelineView, list: RunListView, staleAfterSec: number | null = null): string {
+export function renderShell(
+  view: PipelineView,
+  list: RunListView,
+  staleAfterSec: number | null = null,
+  display: RunDisplay = DEFAULT_RUN_DISPLAY,
+): string {
   const row = list.rows.find((r) => r.key === list.selected) ?? null;
   // 選んだ行が動いていて、最後の更新からの秒と目安がそろうときの印の属性。バッジと知らせは、この有る無しでどちらも出すか、どちらも出さないかが決まる
   const stale = rowStaleAttrs(row, staleAfterSec);
@@ -374,7 +404,7 @@ export function renderShell(view: PipelineView, list: RunListView, staleAfterSec
     renderNotice(view) +
     renderStaleNotice(row, stale) +
     renderTabs() +
-    panel('diagram', renderDiagramPanel(view, staleAfterSec)) +
+    panel('diagram', renderDiagramPanel(view, staleAfterSec, display)) +
     panel('artifacts', renderArtifacts(view), 'panel-artifacts') +
     panel('tools', renderTools(view.tools ?? null), 'panel-tools') +
     panel(

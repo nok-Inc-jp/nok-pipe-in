@@ -32,10 +32,10 @@ test('D0078-AC-30: 設定 pipe-in.command の説明に「絶対パス」と、�
   assert.doesNotMatch(JSON.stringify(prop), /devpipe/i);
 });
 
-test('D0078-AC-30: 設定の鍵は 6 つ（pipe-in.command が増えた）で、既存の 5 つは残る。コマンド ID は 2 つのまま', () => {
+test('D0078-AC-30（D0102 で直した：8 つ）: 設定の鍵は 8 つ（pipe-in.command が増え、D0102 で pipe-in.runMotion・pipe-in.runRetry が増えた）で、既存の 5 つは残る。コマンド ID は 2 つのまま', () => {
   const manifest = readManifest();
   const keys = Object.keys(manifest.contributes?.configuration?.properties ?? {}).sort();
-  assert.deepEqual(keys, ['pipe-in.command', 'pipe-in.notifyWhenWaiting', 'pipe-in.pipesDir', 'pipe-in.showOtherWorktrees', 'pipe-in.staleAfterMinutes', 'pipe-in.workDir']);
+  assert.deepEqual(keys, ['pipe-in.command', 'pipe-in.notifyWhenWaiting', 'pipe-in.pipesDir', 'pipe-in.runMotion', 'pipe-in.runRetry', 'pipe-in.showOtherWorktrees', 'pipe-in.staleAfterMinutes', 'pipe-in.workDir']);
   assert.equal((manifest.contributes?.commands ?? []).length, 2, 'コマンド ID は増やさない');
 });
 

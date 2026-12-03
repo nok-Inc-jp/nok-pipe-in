@@ -2,10 +2,12 @@
 // 上から、絞り込みの入力・状態のタブ・状態ごとの見出し・行・省いた件数の文字。行は 3 行（セッション名と日付／パイプ名 · ブランチ · 状態 · 今の段／セッション ID）。
 // 色は var(--vscode-*)、CSS はクラスだけ。外から来た文字（セッション名・パイプ名・段の名前・結果・ブランチ名・セッション ID・key）はすべて escapeHtml を通す。
 // 確認待ちの行は、黄の枠と「確認待ち」の文字と待ち時間で目立たせる（色だけに頼らない）。待ち時間・経過は D0017 の数え上げ（data-elapsed）に乗せる。
-// 点滅は prefers-reduced-motion: no-preference の中だけ。動きを減らす設定では、枠・色・文字で分かり、待ち時間は数え続ける。
+// 確認待ちの行は、止まった黄の枠（点滅しない。D0102）。枠・色・文字で分かり、待ち時間は数え続ける。
+// 検証で落ちたことのある行は、2 行目の下に跡の行（run-trace）を足す。終わった行には読み上げの印（data-done・data-alert）を付ける。
 // 動いている行で段のログが目安の時間動かないときは、3 行目の右に「⚠ 更新なし」と時間を出し、枠を点線にする（D0021。staleMark.ts）。
 // 印は最初は隠れていて、パネルのスクリプトが行に is-stale を付けると見える。状態の言葉・見出し・タブ・並びは替えない。
 // 絞り込みとタブの出し分けはパネルのスクリプトがする（拡張へは送らない）。ここは全部の行を出し、出し分けの印（data-*）だけ持たせる。
+import { retryTraceText } from '../domain/retryTrace.ts';
 import { countStates, omittedText, stateWord } from '../domain/runList.ts';
 import type { RunListView, RunRow, RunState } from '../domain/runList.ts';
 import { formatDuration } from './duration.ts';
@@ -31,7 +33,7 @@ export const RUN_LIST_STYLE = `
 .run-row:hover { background: var(--vscode-list-hoverBackground); }
 .run-row[aria-pressed="true"] { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground, var(--vscode-foreground)); outline: 2px solid var(--vscode-focusBorder); outline-offset: -2px; }
 .run-row:focus-visible { outline: 2px solid var(--vscode-focusBorder); outline-offset: -2px; }
-.run-row.is-waiting { border: 2px solid var(--vscode-charts-yellow, var(--vscode-foreground)); }
+.run-row.is-waiting { border: 2px solid var(--vscode-charts-yellow, var(--vscode-foreground)); box-shadow: 0 0 0 2px var(--vscode-charts-yellow, var(--vscode-foreground)); }
 .run-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .run-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--vscode-descriptionForeground); }
 .run-row.is-waiting .run-dot { background: var(--vscode-charts-yellow, var(--vscode-foreground)); }
@@ -51,10 +53,9 @@ export const RUN_LIST_STYLE = `
 .run-row.is-stale[aria-pressed="true"] { outline-style: dashed; }
 .run-empty, .run-none { margin: 0; padding: 0 8px; color: var(--vscode-descriptionForeground); }
 .run-omitted { margin: 0; padding: 0 8px; color: var(--vscode-descriptionForeground); font-size: 12px; }
-@media (prefers-reduced-motion: no-preference) {
-  .run-row.is-waiting { animation: run-attention 2.4s ease-in-out infinite; }
-  @keyframes run-attention { 50% { box-shadow: 0 0 0 2px var(--vscode-charts-yellow, var(--vscode-foreground)); } }
-}
+.run-trace { padding-left: 16px; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.run-trace.is-healed { color: var(--vscode-charts-green); }
+.run-trace.is-failed { color: var(--vscode-charts-red, var(--vscode-errorForeground)); }
 `;
 
 // 状態のタブ。
@@ -119,16 +120,30 @@ function renderFoot(row: RunRow, id: string, stale: string): string {
   return `<span class="run-foot">${idEl}<span class="run-stale">${STALE_WORD} ${staleTime(row.quietSec)}</span></span>`;
 }
 
+// 結果がこの言葉の終わった行は、失敗で終わった行として、パネルのスクリプトが読み上げの知らせに使う（data-alert。D0102）
+const ALERT_RESULTS: readonly string[] = ['不合格', '段が失敗', '実行できず'];
+
+/** 失敗の跡の行（D0102）。文を返す行だけ。決まった言葉と数だけで、外から来た文字は入らない。 */
+function renderTrace(row: RunRow): string {
+  const text = retryTraceText(row);
+  if (text === null) return '';
+  const cls = row.state === 'done' && row.result === '合格' ? 'is-healed' : 'is-failed';
+  return `<span class="run-trace ${cls}">${escapeHtml(text)}</span>`;
+}
+
 function renderRow(row: RunRow, selected: string, staleAfterSec: number | null): string {
+  // 読み上げのための印：終わった行は data-done、失敗で終わった行はさらに data-alert（結果の言葉）
+  const done = row.state === 'done' ? ' data-done="1"' : '';
+  const alert = row.state === 'done' && row.result !== null && ALERT_RESULTS.includes(row.result) ? ` data-alert="${escapeHtml(row.result)}"` : '';
   const marks =
-    `data-group="${groupOf(row.state)}" data-sid="${escapeHtml(row.sessionId ?? '')}" data-branch="${escapeHtml(row.branch ?? '')}" data-name="${escapeHtml(row.session)}"`;
+    `data-group="${groupOf(row.state)}" data-sid="${escapeHtml(row.sessionId ?? '')}" data-branch="${escapeHtml(row.branch ?? '')}" data-name="${escapeHtml(row.session)}"${done}${alert}`;
   const id = row.sessionId === null ? '—' : escapeHtml(Array.from(row.sessionId).slice(0, 8).join(''));
   // 動いている行だけが印の対象（確認待ち・待ち・終わった・前の実行には出さない）
   const stale = rowStaleAttrs(row, staleAfterSec);
   return (
     `<li ${marks}><button type="button" class="${rowClass(row)}" data-run="${escapeHtml(row.key)}" aria-pressed="${row.key === selected ? 'true' : 'false'}"${stale}>` +
     `<span class="run-top"><span class="run-dot" aria-hidden="true"></span><span class="run-session">${escapeHtml(row.session)}</span>${renderRight(row)}</span>` +
-    `${renderSub(row)}${renderFoot(row, id, stale)}` +
+    `${renderSub(row)}${renderTrace(row)}${renderFoot(row, id, stale)}` +
     '</button></li>'
   );
 }

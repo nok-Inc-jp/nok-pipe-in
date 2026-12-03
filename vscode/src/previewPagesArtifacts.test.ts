@@ -60,6 +60,7 @@ import {
   unescapeText,
   usedVars,
 } from './test/previewText.ts';
+import { withoutD0102Marks } from './test/d0102Marks.ts';
 import { callArgs, withoutComments } from './test/sourceText.ts';
 import { withTempDir } from './test/tempDir.ts';
 import { renderViewBody } from './view/panelHtml.ts';
@@ -872,9 +873,29 @@ async function existingPagePanels(kind: string): Promise<string> {
   return pageBodies(html).map(panelsOf).join('\n');
 }
 
+// D0102 で直した：図の上に表示のバー（図の表示の「動きを止める」「表示の設定」）が入り、図に data-motion・玉（line.train）・光の面（rect.glow）が足されたので、
+// 今の SHA-256 は変わった。変わった理由が D0102 の印だけであることは、次の 2 つで確かめる：
+//   (1) 下の withoutD0102Marks で D0102 の印だけを取り除くと、前の値（PANEL_SHA256）と同じになる
+//   (2) D0102 の印を入れたままの今の値は、PANEL_SHA256_D0102
+const PANEL_SHA256_D0102: Record<string, string> = {
+  done: '30f5cbd81c5b7a701b0ee6c9a0bd6d568436d5a1de314114aecf396b4c91ce5d',
+  running: '240e1720bf42ee4f3a8039442b191b3fd07cc598814f3ac5ac2160a399fcbc22',
+  waiting: 'f8d4a46e7a308a9e4cc76e177c4c16d122a0448f7ea9860362bf0819c4e9b296',
+  runs: '979805ce57d2938e00027f4389b6e3ff4c43cc84207de34a438f2ce76779fa7e',
+  'runs-omitted': '3dba7b644f81c74dd400428015b72e7c1c9d3e4f15fb660f8ff63ddfbe36f937',
+  stale: '668e4829b7e692a1eb487d43c3b54c220f3759959c69ed88fcde224999f8504f',
+  'stale-soon': '06bd157e36e1d84fde0ffaa920e3eb433d39b4b0376763f2029dcaf76b04424a',
+};
+// 取り除く印と戻し方は test/d0102Marks.ts（表示のバー・data-motion・玉・光の面を取り除き、動いている段へ入る線を前の点の流れ is-flowing に戻す）
 for (const kind of Object.keys(PANEL_SHA256)) {
-  test(`D0025-AC-75: 既存のページ（${kind}）の「図と出力」「使用量」のパネルの HTML の SHA-256 は、今の作りで測った値のまま（今のまま通る。守る）`, async () => {
-    assert.equal(sha256(await existingPagePanels(kind)), PANEL_SHA256[kind], `${kind}: パネルの HTML が変わった`);
+  test(`D0025-AC-75（D0102 で直した）: 既存のページ（${kind}）の「図と出力」「使用量」のパネルの HTML は、D0102 の印（表示のバー・data-motion・玉・光の面）を取り除くと、前に測った SHA-256 のまま（今のまま通る。守る）`, async () => {
+    const panels = await existingPagePanels(kind);
+    assert.notEqual(panels, withoutD0102Marks(panels), 'D0102 の印が入っている（取り除くと違う文字になる）');
+    assert.match(panels, /class="display-bar"/);
+    assert.equal(sha256(withoutD0102Marks(panels)), PANEL_SHA256[kind], `${kind}: D0102 の印のほかが変わった`);
+  });
+  test(`D0025-AC-75（D0102 で直した）: 既存のページ（${kind}）の「図と出力」「使用量」のパネルの HTML の SHA-256 は、D0102 の実装のあとに測った値のまま`, async () => {
+    assert.equal(sha256(await existingPagePanels(kind)), PANEL_SHA256_D0102[kind], `${kind}: パネルの HTML が変わった`);
   });
 }
 

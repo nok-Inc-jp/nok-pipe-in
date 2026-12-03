@@ -351,17 +351,39 @@ export class FakeNode {
     this.children = value === '' ? [] : [node];
   }
 
-  /** この節に付いた動き（Web Animations の getAnimations の偽物）。is-new が付いている間だけ1つ持つ。 */
+  /** この節に付いた動き（Web Animations の getAnimations の偽物）。is-new が付いている間か、クラス train を持つ間だけ 1 つ持つ（D0102：玉の位置の続き）。 */
   private animation: FakeAnimation | null = null;
   /** getAnimations を持たない環境（document.noAnimations）では undefined（スクリプトは有無を見分ける） */
   get getAnimations(): (() => FakeAnimation[]) | undefined {
     if (this.document.noAnimations) return undefined;
     return () => {
-      const flashing = (this.attrs.get('class') ?? '').split(/\s+/).includes('is-new');
-      if (!flashing) this.animation = null;
+      const classes = (this.attrs.get('class') ?? '').split(/\s+/);
+      const moving = classes.includes('is-new') || classes.includes('train');
+      if (!moving) this.animation = null;
       else if (this.animation === null) this.animation = { currentTime: 0 };
       return this.animation === null ? [] : [this.animation];
     };
+  }
+
+  /** D0102：子を末尾に足す（本物の appendChild と同じく、前の親からは外す）。 */
+  appendChild<T extends FakeNode | FakeText>(child: T): T {
+    if (child.parent !== null) child.parent.removeChild(child);
+    child.parent = this;
+    this.children.push(child);
+    return child;
+  }
+  /** D0102：子を外す（子でなければ何もしない） */
+  removeChild<T extends FakeNode | FakeText>(child: T): T {
+    const at = this.children.indexOf(child);
+    if (at !== -1) {
+      this.children.splice(at, 1);
+      child.parent = null;
+    }
+    return child;
+  }
+  /** D0102：最初の子（無ければ null） */
+  get firstChild(): FakeNode | FakeText | null {
+    return this.children[0] ?? null;
   }
 
   set innerHTML(html: string) {
@@ -432,6 +454,10 @@ export class FakeDocument extends FakeNode {
   constructor() {
     super('#document', new Map(), null);
   }
+  /** D0102：要素を新しく作る（木にはまだ入れない。読み上げの履歴の 1 行を足す動きを試すため） */
+  createElement(tagName: string): FakeNode {
+    return new FakeNode(String(tagName).toLowerCase(), new Map(), this);
+  }
 }
 
 function parseInto(parent: FakeNode, html: string, doc: FakeDocument): void {
@@ -496,6 +522,8 @@ export interface BootOptions {
   noAnimations?: boolean;
   /** 起動時の visibilityState（既定 'visible'） */
   visibility?: 'visible' | 'hidden';
+  /** D0102：matchMedia の戻り値に addEventListener を持たせる（既定は持たない。持たない環境でも落ちないことを試すため） */
+  mediaListener?: boolean;
   /** 偽の時計の始まり（ミリ秒。既定 1.7e12） */
   startMs?: number;
   /** 作られた節の枠の高さ・位置（scrollHeight・clientHeight・offsetTop・offsetHeight）を決める。起動時と render のあとに作られる節のすべてに当てる */
@@ -525,6 +553,8 @@ export interface PanelHarness {
   root: FakeNode;
   /** window の message を受ける（拡張からの render を送る） */
   send(data: unknown): void;
+  /** D0102：OS の「動きを減らす」を入れる・切る。mediaListener のときは、matchMedia に足された change のリスナーを呼ぶ */
+  setReducedMotion(on: boolean): void;
   /** data-reasons が id の節 */
   node(id: string): FakeNode;
   section(id: string): FakeNode;
@@ -572,18 +602,36 @@ export function bootPanel(html: string, opts: BootOptions = {}): PanelHarness {
     setTimeout: (fn: () => void, ms: number): number => add(fn, ms, false),
     clearTimeout: (id: number): void => void timers.delete(id),
   };
+  let reduced = opts.reducedMotion === true;
   const mediaMatches = (query: string): boolean => {
     const reduce = /:\s*reduce\b/.test(query);
     const noPreference = /:\s*no-preference\b/.test(query);
-    if (reduce) return opts.reducedMotion === true;
-    if (noPreference) return opts.reducedMotion !== true;
+    if (reduce) return reduced;
+    if (noPreference) return !reduced;
     return false;
   };
+  const mediaListeners: { query: string; fn: (e: { matches: boolean; media: string }) => void }[] = [];
   const window = {
     addEventListener(type: string, listener: Listener): void {
       windowListeners.set(type, [...(windowListeners.get(type) ?? []), listener]);
     },
-    ...(opts.noMatchMedia ? {} : { matchMedia: (query: string) => ({ media: query, matches: mediaMatches(query) }) }),
+    ...(opts.noMatchMedia
+      ? {}
+      : {
+          matchMedia: (query: string) => ({
+            media: query,
+            get matches(): boolean {
+              return mediaMatches(query);
+            },
+            ...(opts.mediaListener
+              ? {
+                  addEventListener(type: string, fn: (e: { matches: boolean; media: string }) => void): void {
+                    if (type === 'change') mediaListeners.push({ query, fn });
+                  },
+                }
+              : {}),
+          }),
+        }),
   };
   const sandbox = {
     document: doc,
@@ -634,6 +682,10 @@ export function bootPanel(html: string, opts: BootOptions = {}): PanelHarness {
     root,
     send(data) {
       for (const l of windowListeners.get('message') ?? []) l({ data } as unknown as FakeEvent);
+    },
+    setReducedMotion(on) {
+      reduced = on;
+      for (const l of [...mediaListeners]) l.fn({ matches: mediaMatches(l.query), media: l.query });
     },
     node: (id) => byAttr('data-reasons', id),
     section: (id) => byAttr('data-reasons-for', id),
