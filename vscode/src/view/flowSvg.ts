@@ -2,11 +2,15 @@
 // 色は CSS（panelHtml.ts の STYLE）でクラスに付ける。ここでは形と位置だけを決める。
 // 動いている段で段のログが目安の時間動かないとき（D0021）は、節と、その段へ入る流れる矢印に印の属性（data-quiet・data-stale-after）を持たせ、
 // 節の 2 行目に「⚠ 更新なし」の文字を足す。パネルのスクリプトが is-stale を付けると、CSS が点線の枠にし、脈打ちと点の流れを止める。
+// 動き（D0102）：motion が train なら、動いている段へ入る線の上に玉を 1 つ足し、fill ならその線を経過に合わせて塗る。どちらも動いている段の節の後ろに光の面を足す。none は何も足さない。
+// retry が heal のときは、healed にある判定の節（やり直しで合格したもの）に、赤の点線の外枠と「N回失敗 → やり直しで合格」を足す。arrow は今の図のまま。
 // 並列の枠（D0063）は、枠の中の段の節を細い形にして横に並べ（3 つまで 1 行、4 つ目から次の行）、枠の線と名前の札で囲む。
 // 枠の中の段の節は押してログを選べる（data-logpick）。枠があるときは、本線の位置を右へずらして図の幅を広げる（座標は常に図の中の絶対位置）。
 import { checkChipText } from '../domain/pipeCheck.ts';
 import { CHECK_NODE_PREFIX, NODE_STATUS_LABELS } from '../domain/pipelineView.ts';
 import type { FrameView, NodeId, PipelineNode } from '../domain/pipelineView.ts';
+import { fillRatio } from '../domain/runDisplay.ts';
+import type { RunMotion, RunRetry } from '../domain/runDisplay.ts';
 import { formatDuration } from './duration.ts';
 import { escapeHtml } from './escape.ts';
 import { formatMilli } from './money.ts';
@@ -137,11 +141,17 @@ const TAB_H = 20;
 /** 枠が広いとき、本線を右へずらす基準（枠の幅の半分がこれを超えた分だけずらす）。 */
 const FRAME_FIT_HALF_W = 106;
 
+// 失敗の跡（D0102）：枠の外の節の下に、文字の分だけ空ける高さと、外枠が節からはみ出す幅
+const HEAL_ROW = 16;
+const HEAL_PAD = 3;
+const GLOW_PAD = 4; // 光の面が節の外形からはみ出す幅
+
 interface Placed {
   node: PipelineNode;
   shape: Shape;
   y: number; // 上端
   h: number;
+  below: number; // 節の下に空ける高さ（失敗の跡の文字の分。ふだんは 0）
   cx: number; // 中心の x
   w: number; // 段・判定の節の幅（ほかの形は halfWidth で決まる）
   compact: boolean; // 枠の中の細い節か
@@ -199,9 +209,9 @@ function layoutFrame(frame: FrameView, rows: Member[][], cx: number, y: number):
     let rowH = MEMBER_H;
     row.forEach((m, i) => {
       const mcx = x0 + i * (MEMBER_W + MEMBER_GAP) + MEMBER_W / 2;
-      members.push({ node: m.stage, shape: 'stage', y: ry, h: MEMBER_H, cx: mcx, w: MEMBER_W, compact: true });
+      members.push({ node: m.stage, shape: 'stage', y: ry, h: MEMBER_H, below: 0, cx: mcx, w: MEMBER_W, compact: true });
       if (m.check !== null) {
-        members.push({ node: m.check, shape: 'check', y: ry + MEMBER_H + IN_GAP, h: HEIGHTS.check, cx: mcx, w: MEMBER_W, compact: true });
+        members.push({ node: m.check, shape: 'check', y: ry + MEMBER_H + IN_GAP, h: HEIGHTS.check, below: 0, cx: mcx, w: MEMBER_W, compact: true });
         rowH = Math.max(rowH, MEMBER_H + IN_GAP + HEIGHTS.check);
       }
     });
@@ -218,7 +228,7 @@ interface Layout {
   height: number;
 }
 
-function place(nodes: PipelineNode[], frames: readonly FrameView[]): Layout {
+function place(nodes: PipelineNode[], frames: readonly FrameView[], healed: ReadonlyMap<NodeId, number>): Layout {
   const byId = new Map(nodes.map((n) => [n.id, n] as const));
   // 枠ごとの行。節がひとつも無い枠は描かない。1 つの節は 1 つの枠にだけ入れる
   const owner = new Map<NodeId, number>();
@@ -244,11 +254,13 @@ function place(nodes: PipelineNode[], frames: readonly FrameView[]): Layout {
     if (fi === undefined) {
       const shape = shapeOf(node.id);
       const h = shape === 'stage' ? heightOf(node) : HEIGHTS[shape];
-      const p: Placed = { node, shape, y, h, cx, w: shape === 'stage' || shape === 'check' ? NODE_W : halfWidth(shape) * 2, compact: false };
+      // 失敗の跡の文字（heal）を出す節の下だけ、文字の分を空ける。healed が空（arrow）なら常に 0
+      const below = healed.has(node.id) ? HEAL_ROW : 0;
+      const p: Placed = { node, shape, y, h, below, cx, w: shape === 'stage' || shape === 'check' ? NODE_W : halfWidth(shape) * 2, compact: false };
       byNode.set(node.id, p);
       units.push({ kind: 'node', p });
-      bottom = y + h;
-      y += h + GAP;
+      bottom = y + h + below;
+      y += h + below + GAP;
       continue;
     }
     const entry = laid[fi];
@@ -326,7 +338,7 @@ function clip(text: string, max: number): string {
 }
 
 /** 枠の中の細い節：1 行目は表示名と状態の印、2 行目は経過／時間（と「N 回目」）。判定の節は札と印、回数と「上限まで」。 */
-function compactParts(p: Placed, staleAfterSec: number | null): { parts: string[]; stale: string } {
+function compactParts(p: Placed, staleAfterSec: number | null, healN: number | null): { parts: string[]; stale: string } {
   const { node, shape, y } = p;
   const left = leftOf(p) + 8;
   const right = rightOf(p) - 8;
@@ -338,7 +350,12 @@ function compactParts(p: Placed, staleAfterSec: number | null): { parts: string[
     parts.push(`<text class="node-label is-strong" x="${left}" y="${y + 19}">${escapeHtml(chip)}</text>`);
     parts.push(`<text class="node-status" x="${right}" y="${y + 19}" text-anchor="end">${escapeHtml(mark)}</text>`);
     const count = checkCountText(node);
-    if (count !== null) parts.push(`<text class="node-detail" x="${left}" y="${y + 36}">${escapeHtml(count)}</text>`);
+    if (healN !== null) {
+      // 細い節は下を空けないので、2 行目の回数の文字を短い言葉に替える（長い文は <title>）
+      parts.push(`<text class="heal-word" x="${left}" y="${y + 36}">${healN}回失敗→合格</text>`);
+    } else if (count !== null) {
+      parts.push(`<text class="node-detail" x="${left}" y="${y + 36}">${escapeHtml(count)}</text>`);
+    }
     if (node.check?.exhausted === true) {
       parts.push(`<text class="check-word" x="${right}" y="${y + 36}" text-anchor="end">${EXHAUSTED_WORD}</text>`);
     }
@@ -361,15 +378,32 @@ function compactParts(p: Placed, staleAfterSec: number | null): { parts: string[
   return { parts, stale };
 }
 
-function renderNode(p: Placed, pickable: ReadonlySet<NodeId>, logPickable: ReadonlySet<NodeId>, staleAfterSec: number | null): string {
+/** 節の外形からはみ出す矩形（光の面・外枠）。形はひし形でも外接の矩形で描く。 */
+function haloRect(p: Placed, cls: string, pad: number, rx: number): string {
+  const hw = p.shape === 'verdict' ? VERDICT_HALF_W : p.w / 2;
+  return `<rect class="${cls}" x="${p.cx - hw - pad}" y="${p.y - pad}" width="${hw * 2 + 2 * pad}" height="${p.h + 2 * pad}" rx="${rx}"/>`;
+}
+
+/** やり直しの言葉（外枠の下の文字・<title>）。数だけが入る。 */
+const healSentence = (n: number): string => `${n}回失敗 → やり直しで合格`;
+
+function renderNode(
+  p: Placed,
+  pickable: ReadonlySet<NodeId>,
+  logPickable: ReadonlySet<NodeId>,
+  staleAfterSec: number | null,
+  glow: boolean,
+  healed: ReadonlyMap<NodeId, number>,
+): string {
   const { node, shape, y, h, cx } = p;
   const status = NODE_STATUS_LABELS[node.status];
   const LEFT = leftOf(p);
   const RIGHT = rightOf(p);
+  const healN = healed.get(node.id) ?? null;
   let parts: string[];
   let stale = '';
   if (p.compact) {
-    ({ parts, stale } = compactParts(p, staleAfterSec));
+    ({ parts, stale } = compactParts(p, staleAfterSec, healN));
   } else {
     parts = [outline(p)];
     // 動いている段の節で、最後の更新からの秒と目安がそろうときだけ、印の属性と印の文字を足す（目安なしなら今までの図のまま）
@@ -433,7 +467,16 @@ function renderNode(p: Placed, pickable: ReadonlySet<NodeId>, logPickable: Reado
   const waitingMark = node.waitingSec != null ? ' is-waiting' : '';
   const budgetMark = shape === 'stage' && node.budget != null ? ` is-budget-${node.budget.state}` : '';
   const checkTitle = shape === 'check' ? checkNodeTitle(node) : '';
-  const title = `${node.label}：${status}${shape === 'stage' ? budgetTitle(node) : ''}${checkTitle}`;
+  const healTitle = healN === null ? '' : `（${healSentence(healN)}）`;
+  const title = `${node.label}：${status}${shape === 'stage' ? budgetTitle(node) : ''}${checkTitle}${healTitle}`;
+  // 失敗の跡：外枠は形の奥に、文字は枠の外の節だけ節の下に足す（細い節は 2 行目の文字を替えてある）
+  if (healN !== null) {
+    parts.unshift(haloRect(p, 'heal-ring', HEAL_PAD, p.compact || shape === 'check' || shape === 'stage' ? 8 : 6));
+    // 文字は外枠の下の辺より下に置く（点線に重ねない）。下へ伸びる線とは、CSS の背景色の縁取りで読めるようにする
+    if (!p.compact) parts.push(`<text class="heal-word" x="${cx}" y="${y + h + HEAL_PAD + 12}" text-anchor="middle">${healSentence(healN)}</text>`);
+  }
+  // 光の面：動いている段の節の後ろ（形の奥）に、少し大きい角丸の面。見せる・隠すは CSS
+  if (glow && shape === 'stage' && node.runningSec != null) parts.unshift(haloRect(p, 'glow', GLOW_PAD, 10));
   return `<g class="node is-${node.status}${waitingMark}${budgetMark}" data-node="${escapeHtml(node.id)}"${stale}${pick}><title>${escapeHtml(title)}</title>${parts.join('')}</g>`;
 }
 
@@ -462,26 +505,60 @@ function renderFrame(box: FrameBox): string {
 }
 
 const unitTop = (u: Unit): number => (u.kind === 'node' ? u.p.y : u.box.y);
-const unitBottom = (u: Unit): number => (u.kind === 'node' ? u.p.y + u.p.h : u.box.y + u.box.h);
+const unitBottom = (u: Unit): number => (u.kind === 'node' ? u.p.y + u.p.h + u.p.below : u.box.y + u.box.h);
 /** 単位の中で動いている段の節（枠は中の段のうち経過が出ているもの）。無ければ null。 */
 function runningNodeOf(u: Unit): PipelineNode | null {
   if (u.kind === 'node') return u.p.node.runningSec != null ? u.p.node : null;
   return u.members.find((m) => m.shape === 'stage' && m.node.runningSec != null)?.node ?? null;
 }
+/** 単位が確認待ちの節（待ち時間が出ているもの）を持つか。 */
+const isWaitingUnit = (u: Unit): boolean => (u.kind === 'node' ? u.p.node.waitingSec != null : u.members.some((m) => m.node.waitingSec != null));
+/** 本線の線の入る先に「たどり着いた」か：終わった・失敗・省いた節か確認待ちの節、枠は終わった・失敗。 */
+function reachedUnit(u: Unit): boolean {
+  if (u.kind === 'frame') return u.box.frame.status === 'done' || u.box.frame.status === 'failed';
+  const s = u.p.node.status;
+  return s === 'done' || s === 'failed' || s === 'skipped' || isWaitingUnit(u);
+}
+/** 単位の名前（玉の data-train）：節の id か枠の名前。 */
+const unitName = (u: Unit): string => (u.kind === 'node' ? u.p.node.id : u.box.frame.name);
 
-function renderEdges(layout: Layout, staleAfterSec: number | null): string {
+/** 数を属性に入れる文字にする（小数 2 桁まで）。 */
+const num = (n: number): string => String(Number(n.toFixed(2)));
+
+function renderEdges(layout: Layout, staleAfterSec: number | null, motion: RunMotion): string {
   const { units, placed, dx } = layout;
   const cx = CX + dx;
   const edges: string[] = [];
+  const fills: string[] = [];
+  // 塗り進める線は、全部塗る線より前に並べる（先頭の塗りの線が、いま進んでいる線になる）
+  const runFills: string[] = [];
+  // 玉を置く線：上から見て最初に動いている段を持つ単位へ入る線。無ければ確認待ちの節へ入る線。どちらも無ければ玉は無い（図の中の玉は 0 か 1）
+  const toIndex = (pick: (u: Unit) => boolean): number => units.findIndex((u, i) => i >= 1 && pick(u));
+  let trainAt = toIndex((u) => runningNodeOf(u) !== null);
+  if (trainAt < 0) trainAt = toIndex(isWaitingUnit);
+  let train = '';
   for (let i = 1; i < units.length; i++) {
     const from = units[i - 1]!;
     const to = units[i]!;
-    // 動いている段（枠なら中の動いている段）へ入る矢印にだけ、流れる点の印を付ける（始まりの時刻が読めて経過が出ているとき）
+    const y1 = unitBottom(from);
+    const y2 = unitTop(to) - 2;
+    const at = `x1="${cx}" y1="${y1}" x2="${cx}" y2="${y2}"`;
+    edges.push(`<line class="edge" ${at} marker-end="url(#mk-edge)"/>`);
     const running = runningNodeOf(to);
-    const flowing = running !== null;
-    // 矢印は節の外の別の要素なので、節の is-stale は届かない。流れる点を止めるため、節と同じ値の属性を自分で持つ
-    const stale = flowing ? staleAttrs(running.quietSec, staleAfterSec) : '';
-    edges.push(`<line class="edge${flowing ? ' is-flowing' : ''}"${stale} x1="${cx}" y1="${unitBottom(from)}" x2="${cx}" y2="${unitTop(to) - 2}" marker-end="url(#mk-edge)"/>`);
+    if (motion === 'fill') {
+      // 入る先の状態で決める：動いている＝経過に合わせて塗る、たどり着いた＝全部、まだ＝塗らない
+      if (running !== null) {
+        const sec = Math.max(0, Math.floor(running.runningSec ?? 0));
+        runFills.push(`<line class="fill is-run" pathLength="100" stroke-dasharray="${num(fillRatio(sec) * 100)} 100" data-fill="${sec}" ${at}/>`);
+      } else if (reachedUnit(to)) {
+        fills.push(`<line class="fill is-full" ${at}/>`);
+      }
+    }
+    if (motion === 'train' && i === trainAt) {
+      // 玉は節と別の要素なので、節の is-stale は届かない。止まっているかもで隠すため、節と同じ値の属性を自分で持つ
+      const stale = running !== null ? staleAttrs(running.quietSec, staleAfterSec) : '';
+      train = `<line class="train" data-train="${escapeHtml(unitName(to))}" pathLength="100"${stale} ${at}/>`;
+    }
   }
   // 枠の中：段 → その段の判定の節の短い矢印（段どうしには引かない）
   for (const u of units) {
@@ -493,19 +570,20 @@ function renderEdges(layout: Layout, staleAfterSec: number | null): string {
     }
   }
   const verdict = placed.find((p) => p.node.id === 'verdict');
-  const label = verdict ? `<text class="edge-label" x="${verdict.cx + 8}" y="${verdict.y + verdict.h + GAP / 2 + 4}">合格</text>` : '';
-  return edges.join('') + label;
+  const label = verdict ? `<text class="edge-label" x="${verdict.cx + 8}" y="${verdict.y + verdict.h + verdict.below + GAP / 2 + 4}">合格</text>` : '';
+  return edges.join('') + runFills.join('') + fills.join('') + train + label;
 }
 
-function loop(id: string, count: number, d: string, label: string, labelAttrs: string, title: string): string {
-  const hot = count > 0;
-  const cls = hot ? 'loop is-hot' : 'loop';
-  const marker = hot ? 'mk-hot' : 'mk-loop';
+/** 戻る矢印。heal は、やり直しで合格した判定の戻る矢印（コーラルの破線。回数の札は呼ぶ側が「やり直し N回」にする）。 */
+function loop(id: string, count: number, d: string, label: string, labelAttrs: string, title: string, heal = false): string {
+  const hot = count > 0 && !heal;
+  const cls = heal ? 'loop is-heal' : hot ? 'loop is-hot' : 'loop';
+  const marker = heal ? 'mk-heal' : hot ? 'mk-hot' : 'mk-loop';
   // data-count は戻った回数。パネルのスクリプトが前の描き直しと比べ、増えたときに一度だけ光らせる
   return `<g class="${cls}" data-loop="${id}" data-count="${count}"><title>${escapeHtml(title)}</title><path class="loop-path" d="${d}" marker-end="url(#${marker})"/><text class="loop-label" ${labelAttrs}>${escapeHtml(label)}</text></g>`;
 }
 
-function renderLoops(placed: Placed[], dx: number): string {
+function renderLoops(placed: Placed[], dx: number, healed: ReadonlyMap<NodeId, number>): string {
   const at = (id: NodeId) => placed.find((p) => p.node.id === id);
   const loopRightX = LOOP_RIGHT_X + dx;
   const loopLeftX = LOOP_LEFT_X + dx;
@@ -525,21 +603,23 @@ function renderLoops(placed: Placed[], dx: number): string {
   const implement = at('implement');
   if (verdict && implement) {
     const n = implement.node.sendBackCount ?? 0;
+    const healN = healed.get('verdict');
     const y1 = mid(verdict);
     const y2 = mid(implement);
     const d = `M${verdict.cx - VERDICT_HALF_W},${y1} L${loopLeftX},${y1} L${loopLeftX},${y2} L${leftOf(implement) - 2},${y2}`;
-    const label = n > 0 ? `差し戻し ${n}回` : '不合格：差し戻し';
+    // heal で、やり直しで合格した判定の戻る矢印は、札を「やり直し N回」にしてコーラルの破線にする
+    const label = healN !== undefined ? `やり直し ${healN}回` : n > 0 ? `差し戻し ${n}回` : '不合格：差し戻し';
     const ym = (y1 + y2) / 2;
     loops.push(
-      loop('send-back', n, d, label, `x="${loopLeftX - 8}" y="${ym}" text-anchor="middle" transform="rotate(-90 ${loopLeftX - 8} ${ym})"`, `差し戻し ${n} 回`),
+      loop('send-back', n, d, label, `x="${loopLeftX - 8}" y="${ym}" text-anchor="middle" transform="rotate(-90 ${loopLeftX - 8} ${ym})"`, `差し戻し ${n} 回`, healN !== undefined),
     );
   }
-  loops.push(...renderCheckLoops(placed, dx));
+  loops.push(...renderCheckLoops(placed, dx, healed));
   return loops.join('');
 }
 
 /** 前の段へ戻す判定の戻りの矢印：判定の節の左から、左の通り道を通って、戻り先の段の節へ。自分をやり直す判定は描かない。 */
-function renderCheckLoops(placed: Placed[], dx: number): string[] {
+function renderCheckLoops(placed: Placed[], dx: number, healed: ReadonlyMap<NodeId, number>): string[] {
   const loops: string[] = [];
   let k = 0;
   for (const p of placed.filter((q) => q.shape === 'check')) {
@@ -552,10 +632,11 @@ function renderCheckLoops(placed: Placed[], dx: number): string[] {
     const y2 = mid(target);
     const d = `M${leftOf(p)},${y1} L${x},${y1} L${x},${y2} L${leftOf(target) - 2},${y2}`;
     // 文字が重ならないよう、ラベルは最初の 1 本だけ（ほかは <title> で読める）
-    const label = k === 0 && n > 0 ? `戻し ${n}回` : '';
+    const healN = healed.get(p.node.id);
+    const label = k === 0 && healN !== undefined ? `やり直し ${healN}回` : k === 0 && n > 0 ? `戻し ${n}回` : '';
     const ym = (y1 + y2) / 2;
     const labelAttrs = `x="${x - 8}" y="${ym}" text-anchor="middle" transform="rotate(-90 ${x - 8} ${ym})"`;
-    loops.push(loop(p.node.id, n, d, label, labelAttrs, `${target.node.label}へ戻す ${n} 回`));
+    loops.push(loop(p.node.id, n, d, label, labelAttrs, `${target.node.label}へ戻す ${n} 回`, healN !== undefined));
     k += 1;
   }
   return loops;
@@ -568,19 +649,35 @@ const DEFS = `<defs>
 <marker id="mk-pick" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="head is-pick" d="M0,0 L10,5 L0,10 z"/></marker>
 </defs>`;
 
+// 失敗の跡（heal）の戻る矢印の先の印。healed が空でない図にだけ足す（arrow の図は今のまま）
+const HEAL_MARKER = `<marker id="mk-heal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="head heal-head" d="M0,0 L10,5 L0,10 z"/></marker>`;
+
+/** 図の表示の設定（D0102）。省けば train・arrow・跡なし。 */
+export interface FlowOptions {
+  motion?: RunMotion;
+  retry?: RunRetry;
+  /** やり直しで合格した判定の節 → 不合格の数（retry が heal のときだけ使う） */
+  healed?: ReadonlyMap<NodeId, number>;
+}
+
 /**
  * 節（開発フローは NODE_ORDER の11個、パイプは段の並び）を、縦の流れ図にする。
  * pickable は理由を持つ（押して選べる）節の id。空なら印を付けない。
  * staleAfterSec は「止まっているかも」の目安の秒（D0021）。null なら更新なしの印は出さない。
  * frames は並列の枠（PipelineView.frames。D0063）。省く・空なら枠なしの今までの図。枠の中の段の節は押してログを選べる印（data-logpick）を持つ。
+ * opts は表示の設定（D0102）。省けば train・arrow・跡なし。healed は retry が heal のときだけ使う（domain/retryTrace.ts の healedNodes の結果）。
  */
 export function renderFlowSvg(
   nodes: PipelineNode[],
   pickable: ReadonlySet<NodeId> = new Set(),
   staleAfterSec: number | null = null,
   frames: readonly FrameView[] = [],
+  opts: FlowOptions = {},
 ): string {
-  const layout = place(nodes, frames);
+  const motion = opts.motion ?? 'train';
+  // arrow では跡を出さない（healed を渡されても無視する）
+  const healed: ReadonlyMap<NodeId, number> = (opts.retry ?? 'arrow') === 'heal' ? (opts.healed ?? new Map()) : new Map();
+  const layout = place(nodes, frames, healed);
   const { placed, units, dx, height } = layout;
   // 枠の中の段の節（図に出たもの）だけ、ログを選ぶ印を付ける
   const logPickable = new Set<NodeId>(
@@ -603,6 +700,8 @@ export function renderFlowSvg(
     })
     .join('、');
   const boxes = units.map((u) => (u.kind === 'frame' ? renderFrame(u.box) : '')).join('');
-  // 枠は節より前に描き、節が上に重なる
-  return `<svg class="flow" viewBox="0 0 ${WIDTH + 2 * dx} ${height}" role="${role}" aria-label="${escapeHtml(`パイプラインの図：${summary}`)}">${DEFS}${boxes}${renderEdges(layout, staleAfterSec)}${renderLoops(placed, dx)}${placed.map((p) => renderNode(p, pickable, logPickable, staleAfterSec)).join('')}</svg>`;
+  // 枠は節より前に描き、節が上に重なる。data-motion は CSS が動きを選ぶ印（動きの要素そのものは motion が決める）
+  const defs = healed.size > 0 ? DEFS.replace('</defs>', `${HEAL_MARKER}\n</defs>`) : DEFS;
+  const nodesSvg = placed.map((p) => renderNode(p, pickable, logPickable, staleAfterSec, motion !== 'none', healed)).join('');
+  return `<svg class="flow" viewBox="0 0 ${WIDTH + 2 * dx} ${height}" role="${role}" aria-label="${escapeHtml(`パイプラインの図：${summary}`)}" data-motion="${motion}">${defs}${boxes}${renderEdges(layout, staleAfterSec, motion)}${renderLoops(placed, dx, healed)}${nodesSvg}</svg>`;
 }

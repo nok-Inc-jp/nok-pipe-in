@@ -134,11 +134,11 @@ const OLD_TIME_VIEWS: [string, () => PipelineView][] = [
   ['since が壊れている', () => viewAt(waitingSnapshot({ since: 5 }), 40)],
 ];
 for (const [label, make] of OLD_TIME_VIEWS) {
-  test(`D0017-AC-19: ${label}記録では、数え上げの要素も点滅・点の流れの印も出ない（今の作りでも通る守り）`, () => {
-    // CSS とスクリプトは data-elapsed・is-flowing などの文字を持つので、本体（renderViewBody）だけを見る。
+  test(`D0017-AC-19（D0102 で直した）: ${label}記録では、数え上げの要素も点滅・玉の印も出ない（今の作りでも通る守り）`, () => {
+    // CSS とスクリプトは data-elapsed・train などの文字を持つので、本体（renderViewBody）だけを見る。
     // 詳細の知らせは「確認待ち」のとき class="banner-msg is-waiting" を持つので、節の印は <g class="node …"> で見る
     const body = renderViewBody(make());
-    for (const token of ['data-elapsed', 'is-flowing', 'node-wait', 'class="elapsed"']) {
+    for (const token of ['data-elapsed', 'class="train"', 'node-wait', 'class="elapsed"']) {
       assert.ok(!body.includes(token), `${token} が出ていない`);
     }
     assert.doesNotMatch(body, /<g class="node [^"]*\bis-waiting\b/, '節に点滅の印が付いていない');
@@ -158,10 +158,10 @@ test('D0017-AC-20: 動き（animation・@keyframes）はすべて no-preference 
   assert.deepEqual(motionOutsideNoPreference(css), []);
 });
 
-// D0019-AC-13: 実行の一覧の確認待ちの行の点滅（run-attention）が増え、5つになった（attention は SVG の stroke-opacity なので HTML の行には使えない）
-test('D0017-AC-20: no-preference の中に、脈打ち・点の流れ・点滅・光り・一覧の行の点滅の5つの @keyframes がある', () => {
+// D0102 で直した：脈打ち（pulse）・点の流れ（flow）・点滅（attention・run-attention）の 4 つを止めた。残るのは戻る矢印の光り（flash）と玉（train）の 2 つ。
+test('D0017-AC-20（D0102 で直した）: no-preference の中の @keyframes は、光り（flash）と玉（train）の 2 つだけ', () => {
   const css = extractCss(htmlOf(runningView(83)));
-  assert.deepEqual(keyframesInNoPreference(css).sort(), ['attention', 'flash', 'flow', 'pulse', 'run-attention']);
+  assert.deepEqual(keyframesInNoPreference(css).sort(), ['flash', 'train']);
 });
 
 test('D0017-AC-20: reduce の @media に、時間の要素（elapsed・node-wait）を隠す・消す規則が無い', () => {
@@ -278,11 +278,13 @@ for (const [label, make] of [
   });
 }
 
-test('D0019-AC-13: 一覧つきのパネルの動き（animation・@keyframes）も、すべて no-preference の中にあり、reduce の中に隠す規則が無い', () => {
+test('D0019-AC-13（D0102 で直した）: 一覧つきのパネルの動き（animation・@keyframes）も、すべて no-preference の中にあり、reduce の中に隠す規則が無い', () => {
   const css = extractCss(withList(waitingView(40)));
   assert.deepEqual(motionOutsideNoPreference(css), []);
   assert.deepEqual(hidingInReduce(css), []);
-  assert.ok(keyframesInNoPreference(css).includes('run-attention'));
+  // D0102 で直した：一覧の行の点滅（run-attention）は止まった黄の枠に替わった
+  assert.deepEqual(keyframesInNoPreference(css).sort(), ['flash', 'train']);
+  assert.ok(!keyframesInNoPreference(css).includes('run-attention'), '一覧の行の点滅は無い（まだ残っている）');
 });
 
 test('D0019-AC-28: 同じ記録・同じ一覧なら、パネルの HTML は同じ（描き直しで余計に変わらない）', () => {

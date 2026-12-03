@@ -6,9 +6,12 @@
 // 「エージェント・スキル」のタブの表の CSS（TOOLS_STYLE、D0050）は、使用量の表の CSS（USAGE_STYLE）の次に束ねる（@media は持たない）。
 // 成果物の CSS（ARTIFACTS_STYLE）は SHELL_STYLE より前に束ねる（SHELL_STYLE の既存の 2 つの @media の中の規則が、基本の規則を上書きできるように。幅の @media はここに足さない）。
 // 上限の表示（D0051。棒・枠・言葉・状態の色）の CSS もここ。
-// 図の印（.node-stale・点線の枠・矢印の点を止める）の CSS はここ。動き（animation）は no-preference の中だけで、見える・見えない・点線・色は外（動きを減らす設定でも印は出る）。
+// 図の印（.node-stale・点線の枠・玉と光の面を隠す）の CSS はここ。動き（animation・transition）は no-preference の中だけで、見える・見えない・点線・色は外（動きを減らす設定でも印は出る）。
+// 動きは玉（.train）の 1 つだけが infinite を持つ。点滅はしない（脈打ち・明滅は D0102 で外した）。光の面（.glow）は動かない面で、外では隠し、no-preference の中で止めていないときだけ見せる。
 import type { PipelineView } from '../domain/pipelineView.ts';
 import type { RunListView } from '../domain/runList.ts';
+import { DEFAULT_RUN_DISPLAY } from '../domain/runDisplay.ts';
+import type { RunDisplay } from '../domain/runDisplay.ts';
 import { ARTIFACTS_STYLE } from './artifactsHtml.ts';
 import { escapeHtml } from './escape.ts';
 import { PAR_COLOR } from './frameStyle.ts';
@@ -72,18 +75,26 @@ body { margin: 0; padding: 0; color: var(--vscode-foreground); background: var(-
 .flow .node.is-stale .node-detail { display: none; }
 .flow .node.is-stale .node-stale { display: inline; }
 .flow .node.is-stale .shape { stroke: ${STALE_COLOR}; stroke-dasharray: 4 3; }
+.flow .train { display: none; fill: none; stroke: var(--vscode-charts-blue); stroke-width: 6; stroke-linecap: round; stroke-dasharray: 0 200; }
+.flow .fill { fill: none; stroke: var(--vscode-terminal-ansiCyan, var(--vscode-charts-blue)); stroke-width: 3; stroke-linecap: round; }
+.flow .glow { display: none; fill: var(--vscode-charts-blue); fill-opacity: 0.16; stroke: none; }
+.flow .heal-ring { fill: none; stroke: var(--vscode-charts-red, var(--vscode-errorForeground)); stroke-width: 1.4; stroke-dasharray: 3 3; }
+.flow .heal-word { fill: var(--vscode-charts-red, var(--vscode-errorForeground)); font-size: 10.5px; font-weight: 600; paint-order: stroke; stroke: var(--vscode-editor-background); stroke-width: 4px; stroke-linejoin: round; }
+.flow .loop.is-heal .loop-path { stroke: var(--vscode-charts-orange, var(--vscode-foreground)); stroke-width: 1.6; stroke-dasharray: 5 4; opacity: 0.85; }
+.flow .loop.is-heal .loop-label { fill: var(--vscode-charts-orange, var(--vscode-foreground)); font-weight: 600; }
+.flow .head.heal-head { fill: var(--vscode-charts-orange, var(--vscode-foreground)); }
 @media (prefers-reduced-motion: no-preference) {
-  .flow .is-running .shape { animation: pulse 1.6s ease-in-out infinite; }
-  @keyframes pulse { 50% { stroke-opacity: 0.35; } }
-  .flow .edge.is-flowing { stroke-width: 2; stroke-dasharray: 2 8; stroke-linecap: round; animation: flow 0.9s linear infinite; }
-  @keyframes flow { to { stroke-dashoffset: -10; } }
-  .flow .is-waiting .shape { animation: attention 2.4s ease-in-out infinite; }
-  @keyframes attention { 50% { stroke-opacity: 0.3; } }
+  .flow .train { display: inline; animation: train 1.6s ease-in-out infinite; }
+  @keyframes train { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -100; } }
+  .flow .fill { transition: stroke-dasharray 1s linear; }
+  .flow:not(.is-still) .glow { display: inline; }
   .flow .loop.is-new .loop-path { animation: flash 1.4s ease-out 1; }
   @keyframes flash { from { stroke-width: 6; } }
-  .flow .node.is-stale .shape { animation: none; }
-  .flow .edge.is-flowing.is-stale { animation: none; stroke-width: 1.2; stroke-dasharray: none; }
 }
+.flow.is-still .train, .flow.is-still .glow { display: none; }
+.flow.is-still .fill { transition: none; }
+.flow .train.is-stale { display: none; }
+.flow .node.is-stale .glow { display: none; }
 .terminal-title { margin: 0 0 4px; font-size: 0.9em; color: var(--vscode-descriptionForeground); }
 .terminal { margin: 0; padding: 8px; flex: 1 1 auto; min-height: 0; overflow: auto; background: var(--vscode-terminal-background, var(--vscode-editor-background)); color: var(--vscode-terminal-foreground, var(--vscode-foreground)); border: 1px solid var(--vscode-panel-border); font-family: var(--vscode-editor-font-family); }
 .line { white-space: pre-wrap; word-break: break-word; }
@@ -111,7 +122,13 @@ body { margin: 0; padding: 0; color: var(--vscode-foreground); background: var(-
  * パネルの HTML 全体。CSP・スタイル・小さなスクリプトと、renderViewBody(view, list, staleAfterSec) を本体に入れる。
  * staleAfterSec は「止まっているかも」の目安の秒（D0021）。null なら更新なしの印は出さない。
  */
-export function renderPanelHtml(view: PipelineView, nonce: string, list?: RunListView | null, staleAfterSec: number | null = null): string {
+export function renderPanelHtml(
+  view: PipelineView,
+  nonce: string,
+  list?: RunListView | null,
+  staleAfterSec: number | null = null,
+  display: RunDisplay = DEFAULT_RUN_DISPLAY,
+): string {
   const n = escapeHtml(nonce);
   return `<!DOCTYPE html>
 <html lang="ja">
@@ -123,13 +140,20 @@ export function renderPanelHtml(view: PipelineView, nonce: string, list?: RunLis
 <style nonce="${n}">${STYLE}${REASONS_STYLE}${TIMES_STYLE}${USAGE_STYLE}${TOOLS_STYLE}${RUN_LIST_STYLE}${GANTT_STYLE}${ARTIFACTS_STYLE}${SHELL_STYLE}</style>
 </head>
 <body>
-<div class="root">${renderViewBody(view, list, staleAfterSec)}</div>
+<div class="root">${renderViewBody(view, list, staleAfterSec, display)}</div>
+<div class="sr-only" role="alert" data-live="alert"></div>
+<div class="sr-only" role="log" aria-live="polite" data-live="log"></div>
 <script nonce="${n}">${PANEL_SCRIPT}</script>
 </body>
 </html>`;
 }
 
 /** 本体だけ（描き直しのとき、これをパネルに送って差し替える）。一覧は無い・null のときも、行が 0 の一覧で出す。 */
-export function renderViewBody(view: PipelineView, list?: RunListView | null, staleAfterSec: number | null = null): string {
-  return renderShell(view, list ?? emptyListFor(view), staleAfterSec);
+export function renderViewBody(
+  view: PipelineView,
+  list?: RunListView | null,
+  staleAfterSec: number | null = null,
+  display: RunDisplay = DEFAULT_RUN_DISPLAY,
+): string {
+  return renderShell(view, list ?? emptyListFor(view), staleAfterSec, display);
 }

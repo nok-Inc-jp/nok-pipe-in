@@ -19,7 +19,9 @@ export type FromPanelMessage =
   /** 見る実行を選ぶ（id は実行の目印 <場所>|<id>。形はここで検め、一覧にあるかは入口で確かめる） */
   | { type: 'selectRun'; id: string }
   /** 確認待ちへの返事（D0079）。読むのは動作と、修正の依頼の直してほしい点だけ。場所・段・識別子はパネルから受け取らない */
-  | { type: 'reply'; action: ReplyAction; feedback?: string };
+  | { type: 'reply'; action: ReplyAction; feedback?: string }
+  /** 「表示の設定」のボタン（D0102）。値は持たない。開く先は入口が決めた名前の定数だけ */
+  | { type: 'openDisplaySettings' };
 
 /** パネルから来る返事の知らせ（合併から取り出す） */
 export type ReplyMessage = Extract<FromPanelMessage, { type: 'reply' }>;
@@ -29,6 +31,7 @@ export function parseWebviewMessage(value: unknown): FromPanelMessage | null {
   if (typeof value !== 'object' || value === null) return null;
   const msg = value as Record<string, unknown>;
   if (msg.type === 'ready') return { type: 'ready' };
+  if (msg.type === 'openDisplaySettings') return { type: 'openDisplaySettings' };
   if (msg.type === 'openArtifact' && typeof msg.name === 'string') return { type: 'openArtifact', name: msg.name };
   if (msg.type === 'selectRun' && typeof msg.id === 'string' && isRunKey(msg.id)) return { type: 'selectRun', id: msg.id };
   if (msg.type === 'reply') {

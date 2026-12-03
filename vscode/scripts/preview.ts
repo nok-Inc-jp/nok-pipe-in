@@ -28,6 +28,8 @@ import {
   checkPageHtml,
   checkSampleKind,
   devPageHtml,
+  displayPageHtml,
+  displaySampleKind,
   groupPageHtml,
   groupSampleKind,
   buildRunsTree,
@@ -234,6 +236,12 @@ async function runsPageHtml(kind: 'runs' | 'runs-omitted', theme: Theme): Promis
 
 for (const [page, theme] of PANEL_PAGES) {
   const kind = panelKind(page);
+  // 表示の設定の見本（D0102）：train・fill・none・heal。記録は一時フォルダの中に書いて読む
+  const displayKind = displaySampleKind(page);
+  if (displayKind !== null) {
+    writeFileSync(path.join(OUT, `${page}.html`), await inTempDir('display', (dest) => displayPageHtml(dest, displayKind, theme)), 'utf8');
+    continue;
+  }
   if (kind === 'runs' || kind === 'runs-omitted') {
     writeFileSync(path.join(OUT, `${page}.html`), await runsPageHtml(kind, theme), 'utf8');
     continue;

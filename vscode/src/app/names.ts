@@ -26,6 +26,16 @@ export const SETTING_NOTIFY = 'notifyWhenWaiting';
 /** 作業台の「流す」で起こす pipe-in の実行ファイルの設定の名前（pipe-in.command。D0078）。新しい節 pipe-in だけで、前の版（devpipe）の節には無いので読み替えない */
 export const SETTING_COMMAND = 'command';
 
+/** 実行パネルの図の動きの設定の名前（pipe-in.runMotion。D0102）。前の版（devpipe）の名前は無い */
+export const SETTING_RUN_MOTION = 'runMotion';
+
+/** 実行パネルの図のやり直しの見せ方の設定の名前（pipe-in.runRetry。D0102）。前の版（devpipe）の名前は無い */
+export const SETTING_RUN_RETRY = 'runRetry';
+
+/** 「表示の設定」のボタンで開く、VSCode の設定画面のコマンドと、絞り込みの文字（D0102。パネルから来た値は使わず、この定数だけを渡す） */
+export const OPEN_SETTINGS_COMMAND = 'workbench.action.openSettings';
+export const DISPLAY_SETTINGS_QUERY = 'pipe-in.run';
+
 export const VIEW_IDS = { status: 'pipe-in.status', run: 'pipe-in.run', pipeEditor: 'pipe-in.pipeEditor' } as const;
 
 /** 設定の各側の値（VSCode の inspect の結果のうち、使う所だけ） */

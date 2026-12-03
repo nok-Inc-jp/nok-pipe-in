@@ -207,6 +207,62 @@ test('D0017-AC-29: getAnimations は is-new が付いている間だけ 1 つの
   assert.equal(boot({ noAnimations: true }).root.getAnimations, undefined);
 });
 
+// ---- D0102 で足した補助の確認（今のまま通る。守る。補助そのものの確かめ） ----
+// 玉（クラス train）の動き・要素を作って足す・外す・matchMedia の change の知らせ。パネルのスクリプトのテスト（玉の位置の続き・読み上げの履歴・動きを減らす）の土台。
+
+test('D0102-AC-31: getAnimations は、クラス train を持つ要素にも動き（currentTime だけ）を 1 つ返し、同じ要素には同じ動きを返す。外すと空（今のまま通る。守る）', () => {
+  const h = boot();
+  const el = h.root;
+  el.classList.add('train');
+  const first = el.getAnimations!();
+  assert.equal(first.length, 1);
+  assert.equal(first[0].currentTime, 0);
+  first[0].currentTime = 700;
+  assert.equal(el.getAnimations!()[0].currentTime, 700, '同じ動きを返す');
+  el.classList.remove('train');
+  assert.deepEqual(el.getAnimations!(), []);
+});
+
+test('D0102-AC-20: createElement で作った要素を appendChild で足し、removeChild・firstChild で外せる。足した要素は textContent に出る（今のまま通る。守る）', () => {
+  const h = boot();
+  const list = h.root;
+  const a = h.doc.createElement('p');
+  a.textContent = '一つ目';
+  const b = h.doc.createElement('p');
+  b.textContent = '二つ目';
+  list.appendChild(a);
+  list.appendChild(b);
+  assert.equal(list.children.length, 2);
+  assert.equal(h.text(list), '一つ目二つ目');
+  assert.equal(list.firstChild, a);
+  list.removeChild(list.firstChild!);
+  assert.equal(list.children.length, 1);
+  assert.equal(list.firstChild, b);
+  assert.equal(a.parent, null, '外した要素は親を持たない');
+  list.removeChild(a);
+  assert.equal(list.children.length, 1, '子でないものを外しても何も起きない');
+});
+
+test('D0102-AC-12: mediaListener を指定すると matchMedia の戻り値に addEventListener があり、setReducedMotion が change を届けて matches も替わる。指定しなければ持たない（今のまま通る。守る）', () => {
+  const plain = boot();
+  const script = `
+    const mql = window.matchMedia('(prefers-reduced-motion: reduce)');
+    document.querySelector('.root').setAttribute('data-has-listener', String(typeof mql.addEventListener === 'function'));
+    if (typeof mql.addEventListener === 'function') {
+      mql.addEventListener('change', function (e) { document.querySelector('.root').setAttribute('data-now', String(e.matches) + ':' + String(mql.matches)); });
+    }
+  `;
+  const html = `<!DOCTYPE html><html><body><div class="root"></div><script nonce="x">${script}</script></body></html>`;
+  assert.equal(plain.root.getAttribute('data-has-listener'), null);
+  assert.equal(bootPanel(html).root.getAttribute('data-has-listener'), 'false');
+  const h = bootPanel(html, { mediaListener: true });
+  assert.equal(h.root.getAttribute('data-has-listener'), 'true');
+  h.setReducedMotion(true);
+  assert.equal(h.root.getAttribute('data-now'), 'true:true');
+  h.setReducedMotion(false);
+  assert.equal(h.root.getAttribute('data-now'), 'false:false');
+});
+
 // ---- D0025 で足した補助の確認：本物と同じ SyntaxError・offsetTop／offsetHeight・hidden にした節の中のスクロール位置 ----
 // 今のまま通る（補助そのものの確かめ。守り続けるために置く）。成果物のタブのテストが、名前を連ねたセレクタを見つけ、選んだ行を枠の中へ寄せる動きを試し、
 // 別のタブへ移って戻ったときに位置が本当に記憶から戻っていることを見分けるための部品。

@@ -1,5 +1,5 @@
 // パネルの中で動く小さなスクリプト（文字列）。panelHtml.ts が <script nonce> に入れる。外部の読み込みはしない。
-// render を受けたら本体を差し替え、ボタンで openArtifact・selectRun、読み込み後に ready を送る。確認待ちの帯のボタンでは reply（D0079）を送る。拡張へ送るメッセージはこの 4 種類だけ。
+// render を受けたら本体を差し替え、ボタンで openArtifact・selectRun、読み込み後に ready を送る。確認待ちの帯のボタンでは reply（D0079）を、「表示の設定」のボタンでは openDisplaySettings（D0102）を送る。拡張へ送るメッセージはこの 5 種類だけ。
 // D0079：確認待ちの帯の返事（承認・修正を依頼・中止）。状態（choose・revise・confirm・sent）と入力中の文字は変数だけで持ち、識別子（data-reply-id）が同じ描き直しなら保つ。
 // 日本語入力の変換中の描き直しは、返事の入力欄（data-keep="reply-feedback"）でも取っておき、終わったあとに 1 回だけ適用する。拡張が書けなかったとき（replyRefused）は押す前の状態に戻す。
 // 理由を持つ節（data-reasons）を押す・Enter・Space で、その節の理由の欄を開け閉めする。選びはこの中だけで持ち、拡張へは送らない。
@@ -31,11 +31,31 @@
 // - 見る実行が替わったときだけ、panel-tools と tools-table の位置を先頭に戻す（消す一覧に足しただけ）。
 // - 別のタブを見ていて表の枠が隠れているあいだは、枠そのものは焦点を持てない。そのとき焦点があった要素（別のタブのボタンなど）が、描き直しのあとも同じ要素に戻る。
 //   タブに戻ったときに枠へ焦点を移す動きは足さない（押したタブのボタンの焦点を横取りしないため）。
+import { FILL_MAX, FILL_MIN, FILL_TAU_SEC } from '../domain/runDisplay.ts';
+
+// D0102 で足したもの（どれもパネルの変数だけで持ち、拡張へは送らず、保存もしない。送る知らせは 1 つ増えて 5 種類）：
+// - 動きを止めるボタン（data-keep が motion-stop のボタン。none のページの文字に属性名 data-motion- を書かないよう、data-keep の値で探す）：motionStopped を反転し、図に is-still を付け外しする（CSS が玉と光の面を隠し、塗りの transition を外す）。
+//   止めた印は描き直し・実行の選び替え・設定が none の描き直しをまたいで残り、パネルを作り直すと戻る。止めているあいだは戻る矢印も光らせない。
+//   動きを減らす設定（OS）のあいだはボタンを hidden にする（change の知らせか、次の描き直しで合わせる）。
+// - 玉の位置：描き直しの前に玉の動きの currentTime を取り、同じ実行で同じ段（data-train）なら、新しい玉に入れて続きから走らせる（getAnimations が無ければ何もしない）。
+// - 塗る量：[data-fill]（経過の秒の基準）を 1 秒ごとの数え上げ（paint）で数え、domain/runDisplay.ts と同じ式で stroke-dasharray を置き直す。
+// - 読み上げ：描き直しごとに一覧の行（data-done・data-alert・data-name）を見比べ、失敗で終わった行を role="alert" の欄へ、新しく始まった行を role="log" の欄へ textContent で入れる。
+//   最初の描き直し（開いた直後）は覚えるだけ。
+// - 「表示の設定」のボタン（data-display-settings）：{ type: 'openDisplaySettings' } を送る（値は持たない）。
 export const PANEL_SCRIPT = `
 (function () {
   const vscode = acquireVsCodeApi();
   const root = document.querySelector('.root');
   const FLASH_MS = 1400;
+  // 塗る量の曲線（domain/runDisplay.ts の定数と式を、ここへ文字で埋める。曲線の定義は 1 か所）
+  const FILL_MIN = ${FILL_MIN};
+  const FILL_MAX = ${FILL_MAX};
+  const FILL_TAU_SEC = ${FILL_TAU_SEC};
+  const LOG_MAX = 20;
+  let motionStopped = false;
+  let runMemo = {};
+  let seenRuns = {};
+  let announced = false;
   let picked = null;
   let pickedLog = null;
   let baseMs = Date.now();
@@ -71,7 +91,11 @@ export const PANEL_SCRIPT = `
     const s = String(t % 60).padStart(2, '0');
     return h > 0 ? h + ':' + String(m).padStart(2, '0') + ':' + s : m + ':' + s;
   }
-  const COUNTING = '[data-elapsed],[data-quiet]';
+  const COUNTING = '[data-elapsed],[data-quiet],[data-fill]';
+  function fillAt(sec) {
+    const s = isFinite(sec) && sec > 0 ? sec : 0;
+    return Math.min(FILL_MIN + (FILL_MAX - FILL_MIN) * (1 - Math.exp(-s / FILL_TAU_SEC)), FILL_MAX * (1 - Number.EPSILON));
+  }
   function wholeNumber(raw, min) {
     if (raw === null || !/^\\d+$/.test(raw)) return null;
     const n = Number(raw);
@@ -83,6 +107,11 @@ export const PANEL_SCRIPT = `
       const raw = el.getAttribute('data-elapsed');
       if (raw === null || !/^-?\\d+(\\.\\d+)?$/.test(raw)) return;
       el.textContent = fmt(Number(raw) + dt);
+    });
+    root.querySelectorAll('[data-fill]').forEach(function (el) {
+      const raw = el.getAttribute('data-fill');
+      if (raw === null || !/^\\d+$/.test(raw)) return;
+      el.setAttribute('stroke-dasharray', Math.round(fillAt(Number(raw) + dt) * 10000) / 100 + ' 100');
     });
     root.querySelectorAll('[data-quiet]').forEach(function (el) {
       const quiet = wholeNumber(el.getAttribute('data-quiet'), 0);
@@ -123,7 +152,7 @@ export const PANEL_SCRIPT = `
     const sameRun = loopMemo !== null && loopMemo.run === run;
     if (!sameRun) flashMemo = {};
     const now = Date.now();
-    if (!reducedMotion()) {
+    if (!reducedMotion() && !motionStopped) {
       root.querySelectorAll('[data-loop]').forEach(function (l) {
         const id = l.getAttribute('data-loop');
         if (sameRun && id in loopMemo.counts && counts[id] > loopMemo.counts[id]) {
@@ -223,6 +252,7 @@ export const PANEL_SCRIPT = `
     applyPick();
     applyArtifacts();
     applyReply();
+    applyMotion();
   }
 
   // ---- 確認待ちの帯の返事（承認・修正を依頼・中止） ----
@@ -408,12 +438,84 @@ export const PANEL_SCRIPT = `
     applyZoom();
   }
 
+  // ---- 動きを止める・動きを減らす（止めた印はこの変数だけで持つ。拡張へは送らず、保存もしない） ----
+  function applyMotion() {
+    const reduced = reducedMotion();
+    const svg = root.querySelector('svg.flow');
+    if (svg) svg.classList.toggle('is-still', motionStopped);
+    root.querySelectorAll('button[data-keep]').forEach(function (b) {
+      if (b.getAttribute('data-keep') !== 'motion-stop') return;
+      b.setAttribute('aria-pressed', motionStopped ? 'true' : 'false');
+      b.textContent = motionStopped ? '動きを戻す' : '動きを止める';
+      b.hidden = reduced;
+    });
+  }
+  // 玉の動きの進み（currentTime）。描き直しで玉の要素が入れ替わっても、同じ実行の同じ段なら続きから走らせる。
+  function trainTime() {
+    if (motionStopped || reducedMotion()) return null;
+    const t = root.querySelector('line.train');
+    if (!t || typeof t.getAnimations !== 'function') return null;
+    const a = t.getAnimations()[0];
+    if (!a || a.currentTime === null || a.currentTime === undefined) return null;
+    return { name: t.getAttribute('data-train'), time: a.currentTime };
+  }
+  function restoreTrain(memo, sameRun) {
+    if (memo === null || !sameRun || motionStopped || reducedMotion()) return;
+    const t = root.querySelector('line.train');
+    if (!t || typeof t.getAnimations !== 'function' || t.getAttribute('data-train') !== memo.name) return;
+    t.getAnimations().forEach(function (a) { a.currentTime = memo.time; });
+  }
+
+  // ---- 読み上げ（見えない欄へ textContent で入れる。HTML として読まない） ----
+  // 不合格の知らせ（role="alert"）：前の描き直しで終わっていなかった行が、失敗で終わったとき 1 回だけ。
+  // 新しい実行の履歴（role="log"）：見たことのない行で、終わっていないものだけ、末尾に 1 行足す（20 行まで）。最初の描き直しは覚えるだけ。
+  function announceRuns() {
+    // 欄は属性の有無で探し、値は getAttribute で比べる（セレクタに値を連ねない）
+    let alertBox = null;
+    let logBox = null;
+    document.querySelectorAll('[data-live]').forEach(function (box) {
+      const kind = box.getAttribute('data-live');
+      if (kind === 'alert') alertBox = box;
+      if (kind === 'log') logBox = box;
+    });
+    const alerts = [];
+    const fresh = [];
+    const now = {};
+    root.querySelectorAll('li[data-group]').forEach(function (li) {
+      const btn = li.querySelector('button[data-run]');
+      if (!btn) return;
+      const id = btn.getAttribute('data-run');
+      const name = li.getAttribute('data-name') || '';
+      const done = li.hasAttribute('data-done');
+      const word = li.getAttribute('data-alert');
+      const known = Object.prototype.hasOwnProperty.call(runMemo, id);
+      if (announced) {
+        if (known && !runMemo[id] && done && word) alerts.push(name + '：' + word);
+        if (!Object.prototype.hasOwnProperty.call(seenRuns, id) && !done) fresh.push(name);
+      }
+      seenRuns[id] = true;
+      now[id] = done;
+    });
+    runMemo = now;
+    announced = true;
+    if (alertBox && alerts.length > 0) alertBox.textContent = alerts.join('、');
+    if (logBox) {
+      fresh.forEach(function (name) {
+        const p = document.createElement('p');
+        p.textContent = '新しい実行：' + name;
+        logBox.appendChild(p);
+        while (logBox.children.length > LOG_MAX) logBox.removeChild(logBox.firstChild);
+      });
+    }
+  }
+
   // ---- 描き直し ----
   function applyRender(html) {
     let wasNear = nearBottom(visibleTerminal());
     captureScroll();
     const before = shownRun;
     const key = focusKey();
+    const train = trainTime();
     root.innerHTML = html;
     baseMs = Date.now();
     shownRun = pressedRun();
@@ -434,6 +536,8 @@ export const PANEL_SCRIPT = `
     }
     applyUi();
     applyZoom();
+    restoreTrain(train, before === shownRun);
+    announceRuns();
     restoreScroll();
     revealArtRow();
     markNewLoops();
@@ -492,6 +596,13 @@ export const PANEL_SCRIPT = `
     if (open) switchTab(function () { detailTab = 'artifacts'; });
     const replyBtn = target.closest('button[data-reply]');
     if (replyBtn && !replyBtn.disabled) onReply(replyBtn.getAttribute('data-reply'));
+    const keepBtn = target.closest('button[data-keep]');
+    if (keepBtn && keepBtn.getAttribute('data-keep') === 'motion-stop') {
+      motionStopped = !motionStopped;
+      applyMotion();
+    }
+    const settingsBtn = target.closest('button[data-display-settings]');
+    if (settingsBtn) vscode.postMessage({ type: 'openDisplaySettings' });
     const zoomBtn = target.closest('button[data-zoom]');
     if (zoomBtn) {
       const kind = zoomBtn.getAttribute('data-zoom');
@@ -552,6 +663,12 @@ export const PANEL_SCRIPT = `
   shownRun = pressedRun();
   applyUi();
   applyZoom();
+  // OS の「動きを減らす」が途中で変わったら、ボタンを合わせる（change の知らせが無い環境では、次の描き直しで合わせる）
+  if (typeof window.matchMedia === 'function') {
+    const reduceQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (reduceQuery && typeof reduceQuery.addEventListener === 'function') reduceQuery.addEventListener('change', applyMotion);
+  }
+  announceRuns();
   revealArtRow();
   markNewLoops();
   startTimer();

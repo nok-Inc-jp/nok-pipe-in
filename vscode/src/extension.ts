@@ -17,7 +17,9 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import * as vscode from 'vscode';
 import { COMMANDS, LEGACY_COMMANDS, LEGACY_SECTION, SECTION, SETTING_NOTIFY, SETTING_SHOW_OTHER, SETTING_STALE_AFTER, VIEW_IDS, chooseSetting, settingKeys } from './app/names.ts';
-import { SETTING_COMMAND } from './app/names.ts';
+import { DISPLAY_SETTINGS_QUERY, OPEN_SETTINGS_COMMAND, SETTING_COMMAND, SETTING_RUN_MOTION, SETTING_RUN_RETRY } from './app/names.ts';
+import { onDisplaySettingChange, readRunDisplay } from './app/runDisplay.ts';
+import type { RunDisplay } from './domain/runDisplay.ts';
 import { createActiveRuns } from './app/runActive.ts';
 import { resolveExecutable } from './app/runExecutable.ts';
 import { planRun, runContextFor } from './app/runFlow.ts';
@@ -143,6 +145,8 @@ interface CurrentView {
   live: boolean;
   /** 「止まっているかも」の印を出す目安（秒）。設定 pipe-in.staleAfterMinutes から。null なら印を出さない */
   staleAfterSec: number | null;
+  /** 図の動き・やり直しの見せ方（D0102）。設定 pipe-in.runMotion・pipe-in.runRetry から。合わない値は既定 */
+  display: RunDisplay;
 }
 
 let extensionUri: vscode.Uri | undefined;
@@ -187,6 +191,8 @@ export function activate(context: vscode.ExtensionContext): void {
       else if (event.affectsConfiguration(`${SECTION}.${SETTING_SHOW_OTHER}`)) void render();
       // 止まっているかもの目安が変わったら、開いているパネルを描き直す（拡張を開き直さなくてよい）
       else if (event.affectsConfiguration(`${SECTION}.${SETTING_STALE_AFTER}`)) void render();
+      // 図の動き・やり直しの見せ方（D0102）が変わったら、開いているパネルを描き直す（当たるかの判断は app/runDisplay.ts）
+      else if (onDisplaySettingChange((key) => event.affectsConfiguration(key), () => void render())) { /* 描き直した */ }
       // 流す実行ファイルの設定が変わったら、開いている作業台の「流す」を送り直す
       else if (event.affectsConfiguration(`${SECTION}.${SETTING_COMMAND}`)) notifyRunPanels();
     }),
@@ -332,6 +338,11 @@ async function currentView(): Promise<CurrentView | null> {
   const showOthers = vscode.workspace.getConfiguration(SECTION).get<boolean>(SETTING_SHOW_OTHER, true);
   // 設定の値（分）を目安の秒にするのは app/staleness.ts。ここは読んで渡すだけ
   const staleAfterSec = staleAfterSeconds(vscode.workspace.getConfiguration(SECTION).get<unknown>(SETTING_STALE_AFTER));
+  // 図の動き・やり直しの見せ方（D0102）。設定の値の読み替えは app/runDisplay.ts。ここは読んで渡すだけ（設定は書かない）
+  const display = readRunDisplay(
+    vscode.workspace.getConfiguration(SECTION).get<unknown>(SETTING_RUN_MOTION),
+    vscode.workspace.getConfiguration(SECTION).get<unknown>(SETTING_RUN_RETRY),
+  );
   const list = await loadRunList(src, { showOthers, clock });
   const here = { key: HERE, label: null, workDirAbs: t.abs };
   const choice = chooseEntry(list, selected, here);
@@ -346,6 +357,7 @@ async function currentView(): Promise<CurrentView | null> {
     otherDir: other ? choice.dirAbs : null,
     live: isLive(view),
     staleAfterSec,
+    display,
   };
 }
 
@@ -370,7 +382,7 @@ async function loadLatest(): Promise<CurrentView | null> {
 async function render(): Promise<void> {
   const current = await loadLatest();
   if (!current) return;
-  const { view, listView, otherDir, live, staleAfterSec } = current;
+  const { view, listView, otherDir, live, staleAfterSec, display } = current;
   // パネルが無くても毎回直す（件数は一覧の行から作る）
   if (statusItem) {
     const label = statusBarLabel(view, listView);
@@ -379,7 +391,7 @@ async function render(): Promise<void> {
   }
   // 見えていないパネルには、本体を作らず送らない（見えたとき onDidChangeViewState が描き直す）
   if (panel !== undefined && panel.visible) {
-    const message: ToPanelMessage = { type: 'render', html: renderViewBody(view, listView, staleAfterSec) };
+    const message: ToPanelMessage = { type: 'render', html: renderViewBody(view, listView, staleAfterSec, display) };
     void panel.webview.postMessage(message);
   }
   watchRemote(panel !== undefined ? otherDir : null);
@@ -491,6 +503,11 @@ async function showRun(options: { keepSelection?: boolean } = {}): Promise<void>
       await handleReply(msg);
       return;
     }
+    if (msg.type === 'openDisplaySettings') {
+      // 設定画面を開くだけ（D0102）。コマンドと絞り込みは名前の定数で、パネルから来た値は使わない。設定は書かない
+      void vscode.commands.executeCommand(OPEN_SETTINGS_COMMAND, DISPLAY_SETTINGS_QUERY);
+      return;
+    }
     if (!target) return;
     if (msg.type === 'selectRun') {
       // 直前に出した一覧にある目印だけを受け付ける（パネルから来た文字でフォルダを決めない）
@@ -532,7 +549,7 @@ async function showRun(options: { keepSelection?: boolean } = {}): Promise<void>
   if (current) {
     // 最初の HTML は世代に関わらず入れる（捨てると空のパネルが残る）。一覧などの取り込みは、最後に始めた読み込みのときだけ。
     // ステータスバーはここでは直さない（捨てた読み込みの分も含め、パネルが送る ready で呼ぶ render が直す）
-    created.webview.html = renderPanelHtml(current.view, randomBytes(16).toString('base64'), current.listView, current.staleAfterSec);
+    created.webview.html = renderPanelHtml(current.view, randomBytes(16).toString('base64'), current.listView, current.staleAfterSec, current.display);
     if (loads.isCurrent(mine)) {
       adopt(current);
       watchRemote(current.otherDir);

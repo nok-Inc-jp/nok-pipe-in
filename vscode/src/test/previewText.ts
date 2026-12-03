@@ -92,8 +92,11 @@ export function rootBody(html: string): string {
   const head = '<div class="root">';
   const start = html.indexOf(head);
   assert.ok(start >= 0, '<div class="root"> がある');
-  const end = html.indexOf('</div>\n<script nonce="preview">', start);
-  assert.ok(end > start, '本体のあとにパネルのスクリプトがある');
+  // D0102 で直した：本体（.root）のあと、スクリプトの前に、見えない欄（.sr-only。.root の外）が入る。終わりは「.root の閉じ」の次が欄かスクリプトのほうで探す
+  const ends = ['</div>\n<div class="sr-only"', '</div>\n<script nonce="preview">'].map((s) => html.indexOf(s, start)).filter((i) => i > start);
+  assert.ok(ends.length > 0, '本体のあとに見えない欄かパネルのスクリプトがある');
+  const end = Math.min(...ends);
+  assert.ok(html.indexOf('<script nonce="preview">', end) > end, '本体のあとにパネルのスクリプトがある');
   return html.slice(start + head.length, end);
 }
 

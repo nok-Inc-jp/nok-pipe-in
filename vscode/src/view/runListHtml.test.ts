@@ -369,29 +369,22 @@ test('D0019-AC-28: 同じ入力は同じ HTML（時計を読まない）', async
 
 // ---- AC-13：動き ----
 
-test('D0019-AC-13: 点滅の CSS（animation・@keyframes run-attention）は prefers-reduced-motion: no-preference の中だけにある', async () => {
+// D0102 で直した：一覧の確認待ちの行の点滅（run-attention）を止め、止まった黄の枠（2px の枠＋動かない box-shadow）にした。
+// 一覧の CSS に @keyframes と animation が無いことを、点滅の守り（動きの置き場所・周期・枠だけを動かす）の代わりに確かめる。
+test('D0019-AC-13（D0102 で直した）: 一覧の CSS（RUN_LIST_STYLE）に @keyframes も animation も無い（点滅を止めた）。動きの置き場所の検査は空のまま通る', async () => {
   const { RUN_LIST_STYLE } = await html();
   assert.deepEqual(motionOutsideNoPreference(RUN_LIST_STYLE), []);
-  assert.deepEqual(keyframesInNoPreference(RUN_LIST_STYLE), ['run-attention']);
-  const inside = parseCss(RUN_LIST_STYLE).filter((r) => r.media !== null && /no-preference/.test(r.media) && !r.keyframes);
-  assert.ok(inside.some((r) => /is-waiting/.test(r.selector) && /animation\s*:[^;]*run-attention[^;]*2\.4s/.test(r.body)), '確認待ちの行が 2.4 秒周期で点滅する');
+  assert.deepEqual(keyframesInNoPreference(RUN_LIST_STYLE), []);
+  assert.deepEqual(parseCss(RUN_LIST_STYLE).filter((r) => r.keyframes).map((r) => r.selector), [], '@keyframes が無い（まだ run-attention が残っている）');
+  assert.doesNotMatch(RUN_LIST_STYLE, /\banimation(-name)?\s*:|run-attention/, 'animation も run-attention も無い');
 });
 
-test('D0019-AC-13: 動きの周期は 1 秒に 3 回以下（周期 2.4 秒＝約 0.42 Hz）', async () => {
+test('D0019-AC-38（D0102 で直した）: 確認待ちの行は動かない box-shadow を足した止まった黄の枠で、文字の濃さ（opacity・color）は変わらない', async () => {
   const { RUN_LIST_STYLE } = await html();
-  const m = /animation\s*:[^;]*?run-attention\s+([\d.]+)s/.exec(RUN_LIST_STYLE) ?? /animation\s*:\s*([\d.]+)s[^;]*run-attention/.exec(RUN_LIST_STYLE);
-  assert.ok(m, 'run-attention の周期が読める');
-  assert.ok(1 / Number(m[1]) <= 3, `${m[1]} 秒周期`);
-});
-
-test('D0019-AC-38: 点滅（@keyframes run-attention）は枠だけを動かし、文字の濃さ（opacity・color）は動かさない', async () => {
-  const { RUN_LIST_STYLE } = await html();
-  const frames = parseCss(RUN_LIST_STYLE).filter((r) => r.keyframes && /run-attention/.test(r.selector));
-  assert.ok(frames.length === 1, '@keyframes run-attention が 1 つある');
-  const keyframeBody = frames[0].body;
-  assert.ok(!/\bopacity\s*:/.test(keyframeBody), `opacity を動かしている: ${keyframeBody.trim()}`);
-  assert.ok(!/(^|[\s;{])color\s*:/.test(keyframeBody), `文字の color を動かしている: ${keyframeBody.trim()}`);
-  assert.ok(/border-color|box-shadow|outline/.test(keyframeBody), '枠（border-color・box-shadow・outline）を動かしている');
+  const rules = parseCss(RUN_LIST_STYLE).filter((r) => r.media === null && !r.keyframes && /^\.run-row\.is-waiting$/.test(r.selector.trim()));
+  assert.ok(rules.length >= 1, '.run-row.is-waiting の静的な規則がある');
+  assert.ok(rules.some((r) => /box-shadow\s*:[^;]*var\(--vscode-charts-yellow/.test(r.body)), '動かない box-shadow がある（まだ無い）');
+  assert.ok(rules.every((r) => !/\bopacity\s*:/.test(r.body)), '行の濃さは変えない');
 });
 
 test('D0019-AC-13: 動きを減らす設定（reduce）の中に、時間の要素や行を隠す規則が無い', async () => {

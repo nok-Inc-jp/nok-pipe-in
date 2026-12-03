@@ -12,26 +12,30 @@
    ```
 
    `out/preview/` に、本物の HTML・本物の CSP・本物のビルドで、次の種類のページができる。ページの種類の頭は 1 行に 1 つだけ書く。一覧（名前・何を見るか・画像に撮るか）は `docs/assets/README.md`。ページを足したら、ここに頭の行を 1 行足し、`docs/assets/README.md` の表にも 1 行足す（ここの足し忘れは `tests/test_skill_tidy_docs.py` の D0039-AC-17 が足す頭の名前を出して、README の表の足し忘れは `tests/test_guide.py` が知らせる）。
-   - `pipe-editor-*`：作業台（明るい・暗い・ひな形 diagrams）
-   - `run-panel-*`：完了した見本のパネル（明るい・暗い。見本の記録 `tests/fixtures/showcase/` から）
-   - `run-panel-running-*`：動いているパネル（`tests/fixtures/showcase_running/` などから）
-   - `run-panel-waiting-*`：確認待ちのパネル
-   - `run-panel-runs-*`：実行の一覧のパネル（主と別の worktree・`archive/` の木）
+   - `pipe-editor-*`：作業台
+   - `run-panel-*`：完了した見本（見本の記録 `tests/fixtures/showcase/` から）
+   - `run-panel-running-*`：動いている（`tests/fixtures/showcase_running/` などから）
+   - `run-panel-waiting-*`：確認待ち
+   - `run-panel-runs-*`：実行の一覧（主と別の worktree・`archive/` の木）
    - `run-panel-runs-omitted-*`：前の実行を省いた一覧
-   - `run-panel-stale-*`：更新なしの印が出るパネル（目安を過ぎた見本）
+   - `run-panel-stale-*`：更新なしの印が出る
    - `run-panel-stale-soon-*`：目安の 5 秒手前の見本（`window.__previewNext()` で更新後の本体を送れる）
-   - `run-panel-artifacts-*`：成果物のタブのパネル（開発フローとパイプの 2 つの実行）
-   - `run-panel-tools-*`：エージェント・スキルのタブのパネル（4 つの実行）
-   - `run-panel-budget-*`：段ごとの費用の上限のパネル（10 段のパイプ）
-   - `run-panel-check-self-*`：自分をやり直す判定のパネル（D0062）
-   - `run-panel-check-back-*`：前の段へ戻す判定のパネル
-   - `run-panel-check-old-*`：判定の無い古い記録のパネル
-   - `run-panel-group-running-*`：並列の枠の中が同時に動くパネル（D0063）
-   - `run-panel-group-failed-*`：枠の中に失敗の段があるパネル
-   - `run-panel-group-old-*`：`group` の無い古い記録のパネル
-   - `run-panel-chat-*`：会話の中で流したパイプの記録のパネル（D0077。使用量が「取れない」記録）
-   - `run-panel-dev-*`：開発用の記録のパネル（D0090。短い確認待ち）
-   - `run-panel-reply-runs-*`：返事を受け付けている確認待ちのパネル（D0079。`window.__previewReply(name)` で描き直しを送る）
+   - `run-panel-artifacts-*`：成果物のタブ
+   - `run-panel-tools-*`：エージェント・スキルのタブ
+   - `run-panel-budget-*`：段ごとの費用の上限
+   - `run-panel-check-self-*`：自分をやり直す判定（D0062）
+   - `run-panel-check-back-*`：前の段へ戻す判定
+   - `run-panel-check-old-*`：判定の無い古い記録
+   - `run-panel-group-running-*`：並列の枠の中が同時に動く（D0063）
+   - `run-panel-group-failed-*`：枠の中に失敗の段がある
+   - `run-panel-group-old-*`：`group` の無い古い記録
+   - `run-panel-display-train-*`：表示の設定 train
+   - `run-panel-display-fill-*`：同じく fill
+   - `run-panel-display-none-*`：同じく none
+   - `run-panel-display-heal-*`：同じく heal
+   - `run-panel-chat-*`：会話の中で流したパイプの記録
+   - `run-panel-dev-*`：開発用の記録
+   - `run-panel-reply-runs-*`：返事を受け付けている確認待ち（D0079。`window.__previewReply(name)` で描き直しを送る）
 2. 手元だけで配る。次のコマンドを裏で動かす（`file:` では開けない。外には出さない）：
 
    ```

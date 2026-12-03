@@ -15,6 +15,7 @@ import type { PipelineNode, PipelineView } from '../domain/pipelineView.ts';
 import { extractCss, parseCss } from '../test/cssBlocks.ts';
 import { budgetRun, budgetView, classesOf, nodeG, pipeStages, runningLogFile, textsOf, titleOf, withoutBudgetKeys } from '../test/budgetFixtures.ts';
 import { clockAt, fixtureSnapshot } from '../test/liveFixtures.ts';
+import { withoutD0102Marks } from '../test/d0102Marks.ts';
 
 const STOP = 'error_max_budget_usd';
 const WORD_NEAR = '上限に近い';
@@ -83,12 +84,41 @@ const FIXTURE_SVG_SHA256: Readonly<Record<string, string>> = {
   showcase_running_next: '0adacaf5969e93d201bfe461d20f309efba6a9421197c0b912530458655ab83c',
   showcase_waiting: '5443578cbe8b4151a7a7e3f7e0ecd6fdcc8bb39aaa011687568d1706121dff24',
 };
+// D0102 で直した：opts を省くと train・arrow（D0102-AC-04）なので、図に data-motion と玉・光の面が足されて今の SHA-256 は変わった。
+// 変わった理由が D0102 の印だけであることは、次の 2 つで確かめる：
+//   (1) D0102 の印（data-motion・玉・光の面）を取り除き、動いている段へ入る線を前の形（点の流れ is-flowing）に戻すと、前の値（FIXTURE_SVG_SHA256）と同じになる
+//       （D0102 の印のほかは 1 文字も変わっていない。戻し方は test/d0102Marks.ts）
+//   (2) 省いた図（train）の今の値は、下の表の値
+// 今の値は、D0102 の実装のあとの出力を測った値。
+const FIXTURE_SVG_SHA256_D0102: Readonly<Record<string, string>> = {
+  'pipe_in/finished': 'c8bd16440c6c794d98104ca1ebae87b57531ef340ebeff6516a3a46e88bc4890',
+  'pipe_in/running': 'e2b4225c78f4530eb120dce67635ea0bc985ae51c0b31d227e16b45d285e7aee',
+  'pipe_in/waiting': '01b101dc5d6e8f97ce60dbc591b61d68118afc6eb1ea3b854fad390925880c49',
+  'pipe_dev/finished': 'c8bd16440c6c794d98104ca1ebae87b57531ef340ebeff6516a3a46e88bc4890',
+  'pipe_dev/running': 'e2b4225c78f4530eb120dce67635ea0bc985ae51c0b31d227e16b45d285e7aee',
+  'pipe_dev/waiting': '01b101dc5d6e8f97ce60dbc591b61d68118afc6eb1ea3b854fad390925880c49',
+  showcase: '0d824b06bd9b13c65aa2fdf2096e908923ec1e9770b0ae2ba6da60606c60070b',
+  showcase_running: '27eedad6906cc2a4d8f7e33c45403f08843077497a378b9e92f8387ab48b25d9',
+  showcase_running_next: '3dcd8eeb7ec2281784fe6e21873c45ddc569f1a6bf7426568a25848da0674f8a',
+  showcase_waiting: '5e120ee80286f2d3be42b119a2c1965f1fdf3983a7f77a1b06f7b08977ef1953',
+};
 for (const [name, expected] of Object.entries(FIXTURE_SVG_SHA256)) {
-  test(`D0051-AC-25: 見本 ${name} の図の SVG の SHA-256 は、実装の前に測った値のまま。今のまま通る。守る`, () => {
+  test(`D0051-AC-25（D0102 で直した）: 見本 ${name} の図の SVG は、D0102 の印（data-motion・玉・光の面）を取り除き、点の流れを前の形に戻すと、実装の前に測った SHA-256 のまま。今のまま通る。守る`, () => {
     const view = buildPipelineView(fixtureSnapshot(...name.split('/')), clockAt(100));
     const svg = renderFlowSvg(view.nodes, new Set(reasonNodeIds(view)), null);
     assert.match(svg, /^<svg class="flow"/);
-    assert.equal(sha256(svg), expected);
+    assert.equal(svg.split(' data-motion="train"').length, 2, 'data-motion の印は 1 つだけ');
+    const restored = withoutD0102Marks(svg);
+    assert.notEqual(restored, svg, 'D0102 の印が入っている（取り除くと違う文字になる）');
+    assert.doesNotMatch(restored, /data-motion|class="train"|class="glow"/);
+    assert.equal(sha256(restored), expected);
+  });
+  test(`D0051-AC-25（D0102 で直した）: 見本 ${name} の図の SVG（opts を省いた図）の SHA-256 は、D0102 の実装のあとに測った値のまま`, () => {
+    const view = buildPipelineView(fixtureSnapshot(...name.split('/')), clockAt(100));
+    const svg = renderFlowSvg(view.nodes, new Set(reasonNodeIds(view)), null);
+    assert.match(svg, /^<svg class="flow"/);
+    assert.match(svg, /data-motion="train"/);
+    assert.equal(sha256(svg), FIXTURE_SVG_SHA256_D0102[name]);
   });
 }
 

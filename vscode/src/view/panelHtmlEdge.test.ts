@@ -155,13 +155,14 @@ test('D0017-AC-19: パイプの記録でも、動いている段のログに at 
   );
   for (const view of [running, waiting]) {
     const html = renderViewBody(view);
-    for (const token of ['data-elapsed', 'is-flowing', 'node-wait']) assert.ok(!html.includes(token), token);
+    // D0102 で直した：点の流れ（is-flowing）は玉（class="train"）に替わった
+    for (const token of ['data-elapsed', 'class="train"', 'node-wait']) assert.ok(!html.includes(token), token);
     // 確認待ちのバナーは class="banner-msg is-waiting" を今も持つので、節の印は <g class="node …"> で見る
     assert.doesNotMatch(html, /<g class="node [^"]*\bis-waiting\b/);
   }
 });
 
-test('D0017-AC-19: パイプの記録で at・since が読めるときは、動いている段の経過と確認の待ち時間・点の印が出る', () => {
+test('D0017-AC-19（D0102 で直した）: パイプの記録で at・since が読めるときは、動いている段の経過と確認の待ち時間・玉が出る', () => {
   const stages = [
     { name: 'survey', label: 'ソースの調査', output: '01_survey.md', review: true },
     { name: 'draw', label: '図を描く', output: '02_diagrams.md', review: true },
@@ -175,7 +176,8 @@ test('D0017-AC-19: パイプの記録で at・since が読めるときは、動�
   );
   const html = renderViewBody(running);
   assert.match(html, /data-elapsed="60"/);
-  assert.match(html, /is-flowing/);
+  assert.match(html, /<line class="train"/, '玉（まだ無い）');
+  assert.doesNotMatch(html, /is-flowing/);
   const waiting = buildPipelineView(
     snapshot({
       stateJson: stateJson({
