@@ -822,6 +822,8 @@ URL_DOCS = ("docs/guide", "docs/decisions", "docs/research")
 
 # plugin/ の下（evals/ と __pycache__ を除く）の、蒸留の前のファイルの集まり
 BEFORE_PLUGIN_FILES = {".claude-plugin/plugin.json", ".claude-plugin/icon.png", "README.md", "LICENSE", "hooks/hooks.json", *FILES.values()}
+# D0104 で足した、フックの守りの仕様（フックは読まない。tools/kanna_prove.py guard が読む）
+BEFORE_PLUGIN_FILES = BEFORE_PLUGIN_FILES | {"hooks/guard-spec.json"}
 
 
 # ---- 補助：節の読み方と決まりの検査 ------------------------------------------------------------------------------

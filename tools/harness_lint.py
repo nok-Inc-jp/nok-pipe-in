@@ -535,8 +535,24 @@ def matcher_covers(matcher: str, tool: str) -> bool:
         return tool in matcher.split("|")
 
 
+def external_guard_names(plugin: Path) -> tuple[list[str], str]:
+    """hooks/guard-spec.json が、プラグインの外の命令で動くフック（command）を指しているときの、(命令, 仕様の役の名前)。
+    フックの中身がプラグインの中に無いと、役の名前を字で探せない。仕様に書いた役を、その命令が見ている役として数える
+    （本当に見ているかは kanna_prove.py guard が流して確かめる）。"""
+    try:
+        spec = json.loads((plugin / "hooks" / "guard-spec.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return [], ""
+    if not isinstance(spec, dict) or not spec.get("command") or not isinstance(spec.get("agents"), dict):
+        return [], ""
+    return [str(c) for c in spec["command"]], "\n".join(spec["agents"])
+
+
 def check_agents(rep: Report, plugin: Path, agents, hooks: dict) -> None:
     guards = pre_guards(plugin, hooks)
+    ext_cmd, ext_names = external_guard_names(plugin)
+    if ext_cmd:
+        guards = [(mt, src + "\n" + ext_names if all(tok in src for tok in ext_cmd) else src) for mt, src in guards]
     for path, fm, body in agents:
         rel = path.relative_to(plugin).as_posix()
         bad = sorted(set(fm) - AGENT_KEYS)

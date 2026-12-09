@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "command": ["pipe-in-gen", "guard-hook"],
+  "agents": {
+    "pipe-builder": {
+      "write": ["pipes/pipe-in-*/pipe.toml", "pipes/pipe-in-*/README.md", "pipes/pipe-in-*/prompts/*.md"],
+      "bash": {
+        "pass": ["pipe-in-gen list", "pipe-in-gen check sample", "pipe-in-gen new sample --from basic --project ."],
+        "deny": ["pipe-in-gen new sample --force", "pipe-in-gen design", "pipe-in", "pipe-in-gen"]
+      }
+    },
+    "pipe-judge": {"write": [], "bash": false},
+    "pipe-probe": {"write": [], "bash": false},
+    "pipe-stage": {"write": [], "bash": false, "read": "any"}
+  }
+}

@@ -332,7 +332,7 @@ WRITABLE = {"Write", "Edit", "MultiEdit", "NotebookEdit", "Bash"}
 # 残してある推奨の外れ：QA04（フックが pipe-in-gen の中にあり、plugin/ の中の字には名前が出ない。D0103）・
 # QE12（tags の語は D0045・D0096 が決めている）・QE14（悪い形を「書かない」ことを見る採点で、何も書かない回でも通るのが本来。
 # 頼まれたことをした印は、同じケースの別の採点が見る）
-ACCEPTED_SHOULD = {"QA04", "QE12", "QE14"}
+ACCEPTED_SHOULD = {"QE12", "QE14"}  # QA04 は D0104 で guard-spec.json を足して 0 になった
 
 
 def frontmatter_tools(path: Path) -> set[str]:
@@ -369,3 +369,36 @@ def test_d0103_ac09_harness_lint_has_no_required_failures():
     failed = {r["rule"] for r in report["results"] if r["status"] != "ok"}
     assert failed <= ACCEPTED_SHOULD, f"新しい外れ：{sorted(failed - ACCEPTED_SHOULD)}"
     assert not failed & {"QE16", "QE17", "QC01"}
+
+
+# ---- D0104：外の命令にあるフックを、証明の道具（kanna_prove.py guard）に見せる -------------------------------------------
+
+# pipe-stage は、段が開いていないとき（この確かめの入力には記録が無い）、読む道具も止める。
+# 仕様には read: "any"（読む道具は止めてもよい）と書いてある
+
+
+def test_d0104_ac01_tool_copies_match_the_lock():
+    """D0104-AC-01: tools/ の道具の写しが、控え（kanna-tools.lock.json）と同じ（手で直した写しは落ちる）。"""
+    done = subprocess.run([sys.executable, "-I", str(ROOT / "tools" / "kanna_sync.py"), "check"], cwd=ROOT, capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stdout[-800:] + done.stderr[-400:]
+
+
+def test_d0104_ac02_guard_spec_agrees_with_the_hook_on_every_generated_input():
+    """D0104-AC-02: plugin/hooks/guard-spec.json（役ごとの書いてよい場所）と、本物の `pipe-in-gen guard-hook` が、
+    道具が組み立てた全部の入力（2556 通り・数分）で食い違わない（食い違い 0）。"""
+    if not shutil.which("pipe-in-gen"):
+        pytest.skip("pipe-in-gen が PATH に無い（pip install -e . で入れる）")
+    done = subprocess.run([sys.executable, "-I", str(ROOT / "tools" / "kanna_prove.py"), "guard", "--json", "plugin"], cwd=ROOT, capture_output=True, text=True, timeout=900)
+    assert done.stdout, done.stderr[-800:]
+    res = json.loads(done.stdout)
+    assert res["problems"] == [], res["problems"]
+    assert res["tried"] == res["ran"] > 2000
+    assert res["counts"]["deny"] > 0 and res["counts"]["pass"] > 0
+    assert res["counterexamples"] == [], f"食い違い（反例）：{res['counterexamples'][:5]}"
+
+
+def test_d0104_ac03_spec_roles_are_the_agents_that_write():
+    """D0104-AC-03: 仕様の役は、agents/ の役の全部（pipe-builder・pipe-judge・pipe-probe・pipe-stage）。足し忘れると落ちる。"""
+    spec = json.loads((PLUGIN / "hooks" / "guard-spec.json").read_text(encoding="utf-8"))
+    assert set(spec["agents"]) == {p.stem for p in (PLUGIN / "agents").glob("*.md")}
+    assert spec["command"] == ["pipe-in-gen", "guard-hook"]

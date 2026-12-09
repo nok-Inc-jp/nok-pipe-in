@@ -100,7 +100,7 @@
 | 画面の見本を触って比べて決めるスキル `/pipe-design` | `.claude/skills/pipe-design/`（`SKILL.md`・見本の作り方 `mock.md`・★ の保存先と読み方 `favs.md`。見本は対象のリポジトリの `docs/design/`、要約は手元だけの `docs/talk/<日時>-<名前>.md`。D0093） |
 | /pipe-in の段を受け持つサブエージェントと、その書ける場所を絞るフック | `.claude/agents/`（`pipe-in-*`。監査と助言の `pipe-in-auditor`・`pipe-in-advisor` は読むだけで、助言は公式の文書を Web（WebFetch・WebSearch）で読める。助言の報告を採点する審査の `pipe-in-judge` も読むだけで、公式の文書を WebFetch だけで読める。文書係の `pipe-in-documenter` は文書だけを書ける）・`.claude/hooks/pipe_in_guard.py`（標準ライブラリだけ。表に無い `pipe-in-*` と、文字列でない `agent_type` は読むだけにする。判断の途中で例外が出ても止める） |
 | `/pipe-design` の良さの条件の調べ係 | `.claude/agents/pipe-in-ux-researcher.md`（読むだけ・書けない・Bash なし・軽いモデル。Web は UX の出典の場所 `UX_HOSTS` だけで、フック `.claude/hooks/pipe_in_guard.py` が絞る。D0093） |
-| プラグインの作り（スキル・エージェント・フック・eval のケース）を流さずに検べる道具（nok のプラグインの検査の道具の写し。中身は変えず、直すときは元を直して写し直す。`tests/test_proofs.py` が `pytest` から流す。D0103） | `tools/harness_lint.py`・`tools/kanna_prove.py`（後者は、フックのスクリプトが `plugin/` の中にあるときだけ使う。このプラグインでは流さない） |
+| プラグインの作り（スキル・エージェント・フック・eval のケース）を流さずに検べる道具（nok のプラグインの検査の道具の写し。中身は変えず、直すときは元を直して写し直す。`tests/test_proofs.py` が `pytest` から流す。D0103・D0104） | `tools/harness_lint.py`・`tools/kanna_prove.py`・`tools/kanna_sync.py`・`tools/kanna-tools.lock.json`（写しの控え。CI が `kanna_sync.py check` で突き合わせる。D0104）。`kanna_prove.py guard plugin` は `plugin/hooks/guard-spec.json` を読み、`pipe-in-gen guard-hook` を本当に流す（`tests/test_proofs.py` が見る） |
 | コードを変えたのに文書が変わっていないまま止まるとき、1回だけ知らせる Stop のフック（標準ライブラリだけ。目印は一時フォルダに置く） | `.claude/hooks/docs_reminder.py` |
 | /pipe-in の記録を書く（pipe-in record。`start` の `--name`・`--session-id`、`begin` の `--agent` もここ） | `pipe_in/dev/record.py` |
 | /pipe-in の記録の順序を読むだけで検べる（pipe-in record check。承認より前に次の段が始まっていないか） | `pipe_in/dev/record_order.py` |
