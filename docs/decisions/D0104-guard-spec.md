@@ -65,3 +65,9 @@ D0103 では、フックの中身が別に入れる `pipe-in-gen` にあるた�
 - `python tools/kanna_sync.py check`：写しは控えと同じ。
 - `python -m pytest -q tests/test_proofs.py tests/test_ci_workflow.py`：53 件が通った（3 分 13 秒）。
 - 全体（`tests/test_proofs.py` を除く）：19418 件が通り、5 件が飛ばされた（4 分 47 秒）。途中で出た 2 件は直した：`test_plugin_distill.py` の `plugin/` のファイルの集まりに `hooks/guard-spec.json` を足し、`test_rename.py` が古い名前を見つけた文を直した。
+
+## 追記：書けなかった決まりの 1 つが書けるようになった
+
+- 道具（nok-plugins の `kanna_prove.py`）に、役の `read: "any"`（読む道具は止めてもよい）が足された。pipe-stage の仕様にこれを書き、上の「食い違い 2 件」は 0 件になった。D0104-AC-02 は、食い違い 0 を確かめる形に締めた（許す食い違いの一覧は消した）。
+- 段が開いている間の pipe-stage の書ける範囲（状態つきの範囲）は、今も道具が表せない。本体の `guard.check_tool` のテストが見る。
+

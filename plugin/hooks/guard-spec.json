@@ -11,6 +11,6 @@
     },
     "pipe-judge": {"write": [], "bash": false},
     "pipe-probe": {"write": [], "bash": false},
-    "pipe-stage": {"write": [], "bash": false}
+    "pipe-stage": {"write": [], "bash": false, "read": "any"}
   }
 }

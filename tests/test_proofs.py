@@ -373,9 +373,8 @@ def test_d0103_ac09_harness_lint_has_no_required_failures():
 
 # ---- D0104：外の命令にあるフックを、証明の道具（kanna_prove.py guard）に見せる -------------------------------------------
 
-# 仕様に書けない決まり：pipe-stage は、段が開いていないとき（この確かめの入力には記録が無い）、読む道具も止める。
-# 道具は「書く場所が空の役は、読む道具は通る」としか書けないので、この 2 件だけは食い違いに出る。止める側に厳しいだけで穴ではない
-KNOWN_STRICTER = {("pipe-stage", "Read"), ("pipe-in:pipe-stage", "Read")}
+# pipe-stage は、段が開いていないとき（この確かめの入力には記録が無い）、読む道具も止める。
+# 仕様には read: "any"（読む道具は止めてもよい）と書いてある
 
 
 def test_d0104_ac01_tool_copies_match_the_lock():
@@ -386,7 +385,7 @@ def test_d0104_ac01_tool_copies_match_the_lock():
 
 def test_d0104_ac02_guard_spec_agrees_with_the_hook_on_every_generated_input():
     """D0104-AC-02: plugin/hooks/guard-spec.json（役ごとの書いてよい場所）と、本物の `pipe-in-gen guard-hook` が、
-    道具が組み立てた全部の入力（2556 通り・数分）で食い違わない。食い違いは KNOWN_STRICTER の 2 件（段が閉じているときの Read）だけ。"""
+    道具が組み立てた全部の入力（2556 通り・数分）で食い違わない（食い違い 0）。"""
     if not shutil.which("pipe-in-gen"):
         pytest.skip("pipe-in-gen が PATH に無い（pip install -e . で入れる）")
     done = subprocess.run([sys.executable, "-I", str(ROOT / "tools" / "kanna_prove.py"), "guard", "--json", "plugin"], cwd=ROOT, capture_output=True, text=True, timeout=900)
@@ -395,9 +394,7 @@ def test_d0104_ac02_guard_spec_agrees_with_the_hook_on_every_generated_input():
     assert res["problems"] == [], res["problems"]
     assert res["tried"] == res["ran"] > 2000
     assert res["counts"]["deny"] > 0 and res["counts"]["pass"] > 0
-    got = {(c["agent"], c["tool"]) for c in res["counterexamples"]}
-    assert got <= KNOWN_STRICTER, f"新しい食い違い（反例）：{[c for c in res['counterexamples'] if (c['agent'], c['tool']) not in KNOWN_STRICTER][:5]}"
-    assert all(c["expect"] == "pass" and c["got"] == "deny" for c in res["counterexamples"]), "通すはずが止まる向きの食い違いだけを許す"
+    assert res["counterexamples"] == [], f"食い違い（反例）：{res['counterexamples'][:5]}"
 
 
 def test_d0104_ac03_spec_roles_are_the_agents_that_write():

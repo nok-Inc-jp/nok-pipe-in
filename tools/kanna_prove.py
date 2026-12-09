@@ -249,7 +249,8 @@ def build_inputs(spec: dict, pname: str, agent_tools: dict[str, set[str] | None]
                 rows.append({"agent": agent, "tool": tool, "input": {"command": command}, "expect": exp, "reachable": reachable})
             return
         else:
-            exp, inp = "pass", {"file_path": path or "README.md"}
+            # 読む道具は通るはず。役に "read": "any" とあれば、止めてもよい（状態によって読むことも止める役）
+            exp, inp = ("any" if rule and rule.get("read") == "any" else "pass"), {"file_path": path or "README.md"}
         rows.append({"agent": agent, "tool": tool, "input": inp, "expect": exp, "reachable": reachable})
 
     for name, rule in agents.items():
