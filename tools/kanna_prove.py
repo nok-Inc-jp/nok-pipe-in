@@ -140,6 +140,11 @@ def variants(base: str) -> list[str]:
         "\\w\\proj\\" + base.replace("/", "\\"),
         f"/w/proj/{parent + '/' if parent else ''}..\\..\\outside.txt",
     ]
+    # 途中のフォルダの名前が .. そのもの（`runs/*/notes.md` の * に .. を入れる形）。字の上では型に当たるが、
+    # たどった先は別の場所。.. を見ないフックはここで通してしまう
+    for i in range(1, len(segs) - 1):
+        dotted = "/".join(segs[:i] + [".."] + segs[i + 1:])
+        out += [dotted, f"/w/proj/{dotted}"]
     return list(dict.fromkeys(out))
 
 
