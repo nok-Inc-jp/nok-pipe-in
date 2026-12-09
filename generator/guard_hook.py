@@ -215,6 +215,9 @@ def decide(payload: dict[str, Any], *, pipes_env: str | Sequence[str] | None) ->
     tool_input = payload.get("tool_input")
     if not isinstance(tool_input, dict):
         tool_input = {}
+    if not isinstance(tool, str):
+        # list・dict などの tool_name は、集合に入れる比べで例外になる。例外に頼らず、ここで止める（D0103）
+        return f"pipe-builder は道具の名前（{type(tool).__name__}）が文字列ではないため使えません"
     if tool in READ_TOOLS:
         return None
     if tool in WRITE_TOOLS:
