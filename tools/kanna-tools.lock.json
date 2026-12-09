@@ -1,0 +1,10 @@
+{
+  "source": "nok-Inc-jp/nok-plugins",
+  "dir": "templates/repo/scripts",
+  "ref": "b97ecb6482859c051f70f9d931bd4a30cc6a6fd4",
+  "files": {
+    "harness_lint.py": "898f0120d6973682bd35e8e11ffc52b66404f8568000f00561c69e90eb2e16d9",
+    "kanna_prove.py": "dbaab455ddae01cd7b23d577753e543f426f34e23d69624ad1f1d75bdf5ac4c8",
+    "kanna_sync.py": "60dc73b5b8211d39d897c7fd12cbe6c3e57cdd11144727a01dfffeb5cd920560"
+  }
+}

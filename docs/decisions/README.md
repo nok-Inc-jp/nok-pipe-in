@@ -153,3 +153,4 @@ D0085 以降の記録は、`### 要求と前提` と `### 非機能要件` の�
 | [D0101](D0101-antenna-rounds.md) | antenna の回：公式の文書が根拠の小さな変更（プラグインの4つのスキルの `SKILL.md`・`plugin.json`・テストの追加）だけを、判定の道具が merge と言ったときに、定期の回が自分で main に入れる。守りの仕組みと本体は PR どまり（無人の実行は main に入れない、の決まりに例外を1つ足す） |
 | [D0102](D0102-run-display.md) | 実行パネルの表示の設定：進む動き（`pipe-in.runMotion`：電車・線が満ちる・動きなし）とやり直しの見せ方（`pipe-in.runRetry`：矢印・失敗の跡）を VSCode の設定で選ぶ。点滅をなくし、「動きを止める」ボタン・一覧の失敗の跡・失敗と新しい実行の読み上げを足す。表示の形・線の形・段の形は次の機能に分ける（issue #161） |
 | [D0103](D0103-proofs.md) | 審査の計算と pipe-builder の守りを、決めた範囲の入力の全部で、別の書き方の仕様と突き合わせる（反例は `tool_name` が list のときの例外 1 件で、止める側に直した）。検査の道具 `tools/harness_lint.py` を `pytest` の流れに足す |
+| [D0104](D0104-guard-spec.md) | 外の命令にあるフックを証明の道具に見せる：`plugin/hooks/guard-spec.json` に 4 つの役の書いてよい場所を書き、本物の `pipe-in-gen guard-hook` と 2556 通りで突き合わせた（穴は 0 件。段が閉じているときの pipe-stage の Read だけ、仕様に書けない）。CI に道具の写しの確かめ（`kanna_sync.py check`）を足した |

@@ -12,6 +12,7 @@
 python -m venv .venv && . .venv/Scripts/activate   # Windows の Git Bash。macOS / Linux は .venv/bin/activate
 pip install -e '.[dev]'
 pytest -q                     # SDK を呼ばない。段の順番・確認・差し戻し・書き込み制限を確かめる
+python tools/kanna_sync.py check   # 検査の道具の写し（tools/）が控えと同じか（D0104）
 
 # VSCode 拡張
 cd vscode
