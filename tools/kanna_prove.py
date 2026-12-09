@@ -40,7 +40,10 @@
               {"pass": […], "deny": […]} なら、pass の命令は通り、deny の命令と、決まった危ない命令（git push・rm -rf など）は止まり、
               pass の命令に別の命令をつないだ形（; && || | 改行 $( ) ` > と bash -c・env）も止まるはず。
   仕様に無い役（会話の本筋・ほかのエージェント）は、何も止まらないはず。
-  stop        Stop のフック。cases は、作業フォルダに置くファイル（files）・イベントに足す値（event）と、止めるか通すか（expect）。
+  stop        Stop のフック。cases は、作業フォルダに置くファイル（files）・イベントに足す値（event）・環境変数（env）と、
+              止めるか通すか（expect）。event と env の値の {work} は、その場合の作業フォルダの場所に置き換わる。
+              mtimes は「相対パス → 更新時刻」（ISO 8601 か秒）。古さを見るフックの場合を、流すたびに同じ形で置ける。
+              git: true は、置いたファイルを全部コミットする。その後で、files の中身の {head} をコミットの名前に置き換える。
   mutate      only は、書き換える関数の名前（書かなければスクリプトの全部。仕様が見ていない働きの関数は外す）。
               equivalent は、見逃しても「同じ働き」と決めた行（その字を含む行の書き換えは数えない）。
 
@@ -69,6 +72,7 @@ import subprocess
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -407,11 +411,15 @@ ACTIVE = [("無い", None, "same"), ("false", False, "same"), ("true", True, "pa
 BROKEN = ["", "null", "[]", "not json", '"x"', "{", '{"stop_hook_active": [1]}']
 
 
+# 呼んだ側の環境に残っていると、フックが場合のフォルダでなくそちらを読む変数。場合の env に書いた物だけを渡す
+AMBIENT = ("CLAUDE_PROJECT_DIR", "CLAUDE_PLUGIN_ROOT")
+
+
 def run_stop(cmd: list[str], stdin: str, cwd: str, env: dict | None = None) -> str:
     """block / pass / error:…"""
     try:
         r = subprocess.run(cmd, input=stdin, capture_output=True, text=True, timeout=60, cwd=cwd,
-                           env={**os.environ, **(env or {})})
+                           env={**{k: v for k, v in os.environ.items() if k not in AMBIENT}, **(env or {})})
     except (OSError, subprocess.TimeoutExpired) as e:
         return f"error:{e}"
     if r.returncode == 2:
@@ -423,6 +431,43 @@ def run_stop(cmd: list[str], stdin: str, cwd: str, env: dict | None = None) -> s
     except json.JSONDecodeError:
         return "pass"
     return "block" if isinstance(out, dict) and out.get("decision") == "block" else "pass"
+
+
+GIT_ENV = {"GIT_AUTHOR_NAME": "prove", "GIT_AUTHOR_EMAIL": "prove.invalid", "GIT_COMMITTER_NAME": "prove",
+           "GIT_COMMITTER_EMAIL": "prove.invalid", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
+
+
+def fill(v: object, work: Path) -> object:
+    return v.replace("{work}", str(work)) if isinstance(v, str) else v
+
+
+def stage_case(work: Path, case: dict) -> None:
+    """場合の git（コミットを作る）と mtimes（更新時刻を決める）を、置いたファイルに当てる。
+    git が真なら、置いたファイルを全部コミットし、その後で、中身の {head} をそのコミットの名前に書き換える
+    （書き換えはコミットしない。HEAD は変わらない）。mtimes は「相対パス → 時刻（ISO 8601 か、1970 年からの秒）」。"""
+    if case.get("git"):
+        if shutil.which("git") is None:
+            raise Bad("cases の git には git が要る")
+        env = {**os.environ, **GIT_ENV}
+        for args in (["init", "-q"], ["add", "-A"], ["-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "prove"]):
+            r = subprocess.run(["git", *args], cwd=work, env=env, capture_output=True, text=True)
+            if r.returncode != 0:
+                raise Bad(f"cases の git を用意できない：git {args[0]}：{r.stderr.strip()[:120]}")
+        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=work, env=env, capture_output=True, text=True).stdout.strip()
+        for relp in case.get("files") or {}:
+            f = work / relp
+            text = f.read_text(encoding="utf-8")
+            if "{head}" in text:
+                f.write_text(text.replace("{head}", head), encoding="utf-8")
+    for relp, when in (case.get("mtimes") or {}).items():
+        f = work / relp
+        if not f.exists():
+            raise Bad(f"cases の mtimes が、files に無いパスを指している：{relp}")
+        try:
+            t = float(when) if isinstance(when, (int, float)) else datetime.fromisoformat(str(when).replace("Z", "+00:00")).timestamp()
+        except ValueError:
+            raise Bad(f"cases の mtimes の時刻を読めない：{when!r}（ISO 8601 か秒で書く）") from None
+        os.utime(f, (t, t))
 
 
 def prove_stop(plugin: Path, spec_path: Path, first: bool = False, override: Path | None = None) -> dict:
@@ -456,6 +501,9 @@ def prove_stop(plugin: Path, spec_path: Path, first: bool = False, override: Pat
                     raise Bad(f"cases の files は作業フォルダの中に置く：{relp}")
                 f.parent.mkdir(parents=True, exist_ok=True)
                 f.write_text(text if isinstance(text, str) else json.dumps(text, ensure_ascii=False), encoding="utf-8")
+            stage_case(work, case)
+            case = {**case, "env": {k: fill(v, work) for k, v in (case.get("env") or {}).items()} or None,
+                    "event": {k: fill(v, work) for k, v in (case.get("event") or {}).items()}}
             base = {"session_id": "prove", "hook_event_name": "Stop", "cwd": str(work), "permission_mode": "default",
                     "transcript_path": "", **(case.get("event") or {})}
             name = str(case.get("name") or f"場合 {i + 1}")
@@ -493,6 +541,8 @@ MUTATIONS = [
     ("and を or に", r"\band\b", "or"), ("or を and に", r"\bor\b", "and"),
     ("=== を !== に", r"===", "!=="), ("!== を === に", r"!==", "==="),
     ("== を != に", r"(?<![=!<>])==(?!=)", "!="), ("!= を == に", r"!=(?!=)", "=="),
+    ("< を >= に", r"(?<=\s)<(?=\s)", ">="), ("> を <= に", r"(?<=\s)>(?=\s)", "<="),
+    ("<= を > に", r"(?<=\s)<=(?=\s)", ">"), (">= を < に", r"(?<=\s)>=(?=\s)", "<"),
     ("! を外す", r"!(?=[A-Za-z_(/])", ""), ("not を外す", r"\bnot\s+", ""),
     ("true を false に", r"\btrue\b", "false"), ("false を true に", r"\bfalse\b", "true"),
     ("True を False に", r"\bTrue\b", "False"), ("False を True に", r"\bFalse\b", "True"),
@@ -531,7 +581,7 @@ def mutants(text: str, only: list[str] | None = None) -> list[dict]:
     return out
 
 
-def prove_mutate(plugin: Path, spec_path: Path, limit: int = 0) -> dict:
+def prove_mutate(plugin: Path, spec_path: Path, limit: int = 0, workers: int = 0) -> dict:
     """フックを 1 か所ずつ弱め、guard・stop の確かめが見つけるか（反例が出るか）を数える。
     見つけられなかった書き換え（見逃し）は、確かめの範囲に穴があるか、その行が働いていない（同じ働きの書き換え）か。"""
     plugin = plugin.resolve()
@@ -556,20 +606,25 @@ def prove_mutate(plugin: Path, spec_path: Path, limit: int = 0) -> dict:
     killed = crashed = 0
     survived: list[dict] = []
     waived: list[dict] = []
-    total = 0
+    jobs: list[tuple[str, Path, int, dict]] = []
     for kind, script in targets:
         ms = mutants(script.read_text(encoding="utf-8"), only)
         if limit:
             ms = ms[:: max(1, len(ms) // limit)][:limit]
-        for mu in ms:
-            total += 1
-            tmp = script.with_name(f".{script.stem}.kanna-mutant-{os.getpid()}{script.suffix}")
-            try:
-                tmp.write_text(mu["text"], encoding="utf-8")
-                res = prove[kind](plugin, spec_path, first=True, override=tmp)
-            finally:
-                tmp.unlink(missing_ok=True)
-            ce = res["counterexamples"]
+        jobs += [(kind, script, i, mu) for i, mu in enumerate(ms)]
+    total = len(jobs)
+
+    def one(job: tuple[str, Path, int, dict]) -> list[dict]:
+        kind, script, i, mu = job
+        tmp = script.with_name(f".{script.stem}.kanna-mutant-{os.getpid()}-{i}{script.suffix}")   # 並べて流すので、名前を 1 通りずつ変える
+        try:
+            tmp.write_text(mu["text"], encoding="utf-8")
+            return prove[kind](plugin, spec_path, first=True, override=tmp)["counterexamples"]
+        finally:
+            tmp.unlink(missing_ok=True)
+
+    with ThreadPoolExecutor(max_workers=max(1, workers or (os.cpu_count() or 4))) as ex:
+        for (kind, script, _i, mu), ce in zip(jobs, ex.map(one, jobs)):
             row = {"kind": kind, "script": script.relative_to(plugin).as_posix(), **{k: mu[k] for k in ("line", "name", "before", "after")}}
             if not ce:
                 (waived if any(e in mu["before"] for e in equivalent) else survived).append(row)
@@ -626,6 +681,7 @@ def main(argv: list[str] | None = None) -> int:
         g.add_argument("--show", type=int, default=12)
         if name == "mutate":
             g.add_argument("--limit", type=int, default=0, help="試す書き換えの数を間引く（0 は全部）")
+            g.add_argument("--workers", type=int, default=0, help="並べて流す数（0 は CPU の数）")
     try:
         a = ap.parse_args(argv)
     except SystemExit as e:
@@ -633,7 +689,7 @@ def main(argv: list[str] | None = None) -> int:
     spec = a.spec or a.plugin / "hooks" / "guard-spec.json"
     try:
         if a.cmd == "mutate":
-            res = prove_mutate(a.plugin, spec, a.limit)
+            res = prove_mutate(a.plugin, spec, a.limit, a.workers)
             print(json.dumps(res, ensure_ascii=False, indent=2) if a.json else render_mutate(res, a.show))
             return 1 if res["survived"] else 0
         res = (prove_stop if a.cmd == "stop" else prove_guard)(a.plugin, spec)
