@@ -201,6 +201,7 @@ ALLOWED: dict[str, str] = {
     "tests/test_pipe.py": "古い置き場所・フォルダ名・環境変数を読むことのテスト",
     "tests/test_generator.py": "古い置き場所・フォルダ名・環境変数を読むことのテスト",
     "tests/test_guard_hook.py": "古いフォルダ名・環境変数・古いプラグインのエージェントのテスト",
+    "tests/test_proofs.py": "古いフォルダ名（devpipe-）と環境変数を、pipe-builder の守りの全数の確かめに含める（D0103）",
     "tests/test_plugin.py": "プラグインの文に古い名前が無いことのテスト",
     "tests/test_decision_ui.py": "D0010 の「前の名前」が実物と合うことのテスト",
     "vscode/src/app/names.test.ts": "古い設定・コマンド ID のテスト",
