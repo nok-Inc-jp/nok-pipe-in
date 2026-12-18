@@ -16,6 +16,8 @@ disable-model-invocation: true
 
 ## 0. 前提を確かめる
 
+- 写しは claude.ai のアーティファクトに出る。要件メモに機密性の高い情報（機密性 2 以上）を書いていないか、組織が承認した環境かを、最初に人に確かめる（DS-930 R-058）。
+
 - この会話に Artifact・ArtifactData・Monitor の3つの道具があるかを確かめる（claude.ai にログインした Claude Code で使える）。1つでも無ければ、その旨を伝えて**何もせず止まる**。
 - `pipe-in live page --help`（なければ `python -m pipe_in live page --help`）が動かなければ、入れ方（pipe-in のフォルダで `pip install -e .`）を案内して止まる。
 

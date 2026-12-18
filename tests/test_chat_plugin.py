@@ -127,7 +127,7 @@ def test_d0077_ac34_plugin_jsonの説明に会話の中でパイプを流すが�
     D0097-AC-17: スキルとエージェントの文を縮めたので 0.6.2（D0096 の 0.6.1 の決め打ちを置き換えた）。"""
     manifest = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
     assert "会話の中でパイプを流す" in manifest["description"]
-    assert manifest["version"] == "0.6.2"
+    assert manifest["version"] == "0.7.0"
 
 
 def test_d0077_ac34_スキルのfrontmatter():

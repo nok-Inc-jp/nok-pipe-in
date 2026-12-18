@@ -903,7 +903,7 @@ def test_d0095_ac10_version_is_bumped():
     version = json.loads(PLUGIN_JSON.read_text(encoding="utf-8"))["version"]
     parts = tuple(int(x) for x in version.split("."))
     assert parts > (0, 5, 2), f"版が {version}（0.5.2 より上にする）"
-    assert version == "0.6.2"
+    assert version == "0.7.0"
     entry = json.loads(MARKET_JSON.read_text(encoding="utf-8"))["plugins"][0]
     assert "version" not in entry
 

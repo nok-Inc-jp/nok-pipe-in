@@ -20,7 +20,7 @@ from ..engine.archive import archive_run
 from ..engine.config import Config, load_config
 from ..engine.flow import read_flow
 from ..engine.spec import work_dir_conflict
-from ..engine.pipeline import CHAT_DRIVER, EXIT_MESSAGES, INPUT, STATE, SUMMARY, Exit, ShellResult, one_line, run_shell
+from ..engine.pipeline import CHAT_DRIVER, ai_use_lines, EXIT_MESSAGES, INPUT, STATE, SUMMARY, Exit, ShellResult, one_line, run_shell
 from ..engine.session import check_token, name_from_memo, normalize_name
 from ..engine.state import new_state
 from . import capability
@@ -734,6 +734,7 @@ class Chat:
             f"- パイプ: {state.get('pipe')}",
             f"- 開始: {state.get('started_at')}",
             "- 使用量は取れません（会話の中で流したため）",
+            *ai_use_lines(datetime.now().isoformat(timespec="seconds"), None),
             "",
             "## 成果物",
             "",

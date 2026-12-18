@@ -28,6 +28,20 @@ from .state import new_state
 # どのパイプでも本体が書くファイル
 INPUT = "00_input.md"
 SUMMARY = "99_summary.md"
+
+
+def ai_use_lines(ended_at: str, models: list[str] | None) -> list[str]:
+    """まとめの先頭に足す AI の利用記録の行（DS-930 R-110〜117。1.4.3 の記録に転記する材料）。
+
+    人が決める欄（入力の区分・採否・関連 PR）は空のまま出す。AI や機械が決めない。
+    """
+    return [
+        f"- 終了: {ended_at}",
+        f"- モデル: {', '.join(models) if models else '取れません'}",
+        "- 入力の区分（人が書く）: ",
+        "- 採否（人が書く）: ",
+        "- 関連 PR（人が書く）: ",
+    ]
 STATE = "state.json"
 # 会話の中で流した記録（pipe-in-gen chat）の driver。pipe-in --review はこの記録の続きを流さない
 CHAT_DRIVER = "pipe-chat"
@@ -408,6 +422,10 @@ class BasePipeline:
             *([f"- 受けた元: {received_line(self.received)}"] if self.received is not None else []),
             f"- 開始: {self.started_at}",
             f"- 合計（概算）: ${self.total_cost:.3f}",
+            *ai_use_lines(
+                datetime.now().isoformat(timespec="seconds"),
+                summarize_runs([h.get("metrics") for h in self.history if "seq" in h])["models"],
+            ),
             "",
             "## 成果物",
             "",
