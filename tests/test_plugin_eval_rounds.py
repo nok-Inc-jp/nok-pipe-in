@@ -612,7 +612,7 @@ def test_D0096_AC_22_version_and_guide_notes():
     D0097-AC-17: スキルとエージェントの文を縮めたので、plugin.json の version は 0.6.2 を見る（D0096-AC-22 の 0.6.1 の決め打ちを置き換えた）。
     ガイドの「版を上げる決まり」の 0.6.1 と「## 0.6.0 から更新するとき」の確かめは今のまま。"""
     manifest = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert manifest["version"] == "0.6.2"
+    assert manifest["version"] == "0.7.0"
     md = GUIDE.read_text(encoding="utf-8")
     versioning = section(section(md, "## ディレクトリへの申請"), "### 版を上げる決まり")
     assert "0.6.1" in versioning

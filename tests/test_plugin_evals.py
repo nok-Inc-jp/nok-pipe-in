@@ -918,7 +918,7 @@ def test_D0045_AC_14_plugin_version_is_not_raised_by_evals():
     D0096 で pipe-judge の断り方と返し方・pipe-builder の名前の決まりを直したので 0.6.1 に上げた（evals/ によるものではない）。
     D0097-AC-17: スキルとエージェントの文を縮めたので 0.6.2 に上げた（evals/ によるものではない。D0096 の 0.6.1 の決め打ちを置き換えた）。"""
     manifest = json.loads((PLUGIN / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))
-    assert manifest["version"] == "0.6.2"
+    assert manifest["version"] == "0.7.0"
 
 
 def test_D0045_AC_14_guide_update_notes_still_say_0_5_0():
