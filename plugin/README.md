@@ -20,7 +20,7 @@ Then install `pipe-in-gen`. It is not bundled, because the guard hook and the co
 
 ```
 git clone https://github.com/nok-Inc-jp/nok-pipe-in.git
-cd pipe-in
+cd nok-pipe-in
 pip install -e .
 pipe-in-gen --help
 ```
@@ -80,7 +80,7 @@ pipe-in は、要件定義・設計・テスト先行・実装・検証の開発
 
 ```
 git clone https://github.com/nok-Inc-jp/nok-pipe-in.git
-cd pipe-in
+cd nok-pipe-in
 pip install -e .
 pipe-in-gen --help
 ```
