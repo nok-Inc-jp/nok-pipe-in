@@ -237,7 +237,7 @@ test('D0019-AC-69: 動いている帯には外側の輪（.g-ring）と「● �
   assert.doesNotMatch(visible(still), /● /);
 });
 
-// ---- 「確認待ち …」「● 待っている」は帯に重ならない（帯の右端が 85% を超えたら帯の左、そうでなければ右） ----
+// ---- 「確認待ち …」「● 待っている」は帯に重ならない（帯の右端が 85% までなら右。超えたら帯の左、左の実行の帯にかかるなら下の行。D0108） ----
 
 /** 「確認待ち」「● 待っている」を持つ要素（data-side を持つもの）の向き。 */
 const sides = (out: string, phrase: string): string[] =>
@@ -251,13 +251,13 @@ const liveWait = (start: number, end: number): GanttModel =>
 for (const [start, end, side] of [
   [10, 30, 'right'],
   [40, 60, 'right'],
-  [70, 85, 'right'], // 帯の右端がちょうど 85% は右（超えたら左）
-  [70, 86, 'left'],
-  [80, 87.5, 'left'], // 旧版で文字が右端を越えた所
-  [90, 96, 'left'],
-  [90, 100, 'left'],
+  [70, 85, 'right'], // 帯の右端がちょうど 85% は右（超えたら、すぐ左の実行の帯にかかるので下）
+  [70, 86, 'below'],
+  [80, 87.5, 'below'], // 旧版で文字が右端を越えた所
+  [90, 96, 'below'],
+  [90, 100, 'below'],
 ] as const) {
-  test(`D0019-AC-77: 待ちの帯 ${start}〜${end}%（右端 ${end}%）では、「確認待ち …」と「● 待っている」を帯の${side === 'left' ? '左' : '右'}（data-side="${side}"）に置く`, async () => {
+  test(`D0019-AC-77: 待ちの帯 ${start}〜${end}%（右端 ${end}%）では、「確認待ち …」と「● 待っている」を帯の${side === 'below' ? '下' : '右'}（data-side="${side}"）に置く`, async () => {
     const out = await render(liveWait(start, end));
     const a = sides(out, '確認待ち');
     const b = sides(out, '● 待っている');
@@ -267,9 +267,9 @@ for (const [start, end, side] of [
   });
 }
 
-test('D0019-AC-77: 待ち中でない待ちの帯でも、帯の右端が 85% を超えれば「確認待ち …」は帯の左。帯の位置の割合は変わらない', async () => {
+test('D0019-AC-77: 待ち中でない待ちの帯でも、帯の右端が 85% を超え、左の実行の帯が字の範囲にかかれば「確認待ち …」は下の行。帯の位置の割合は変わらない', async () => {
   const out = await render(gModel([gRow({ seq: 1, label: 'a', run: runBar(0, 50), wait: waitBar(60, 95) })]));
-  assert.deepEqual(sides(out, '確認待ち'), ['left']);
+  assert.deepEqual(sides(out, '確認待ち'), ['below']);
   const g = (await geom(out, byClass(out, 'g-wait')[0]!)) ?? NO_GEOM;
   near(g.left, 60);
   near(g.width ?? Number.NaN, 35);

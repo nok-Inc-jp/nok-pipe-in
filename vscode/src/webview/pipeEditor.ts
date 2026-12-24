@@ -878,8 +878,8 @@ area.addEventListener('pointerup', (ev) => {
   if (a.type === 'link') {
     const to = dropAt(toWorld(ev.clientX, ev.clientY));
     stopRope();
-    if (to) link(a.from, to);
-    else toast('差すのをやめました（ブロックかコンセントの上で離すと差さります）');
+    if (!to) toast('差すのをやめました（ブロックかコンセントの上で離すと差さります）');
+    else if (link(a.from, to)) st.snapped = { from: a.from, to };
     render();
     st.snapped = null;
     return;
@@ -970,14 +970,14 @@ function drawBox(a: Point, b: Point): void {
   Object.assign(el.style, { left: `${Math.min(a.x, b.x)}px`, top: `${Math.min(a.y, b.y)}px`, width: `${Math.abs(b.x - a.x)}px`, height: `${Math.abs(b.y - a.y)}px` });
 }
 
-/** プラグを差す：右のブロックなら次の段、仕分けなら分岐、左（前）のブロックなら差し戻し、自分ならやり直し */
-function link(from: string, to: string): void {
+/** プラグを差す：右のブロックなら次の段、仕分けなら分岐、左（前）のブロックなら差し戻し、自分ならやり直し。差さったら true */
+function link(from: string, to: string): boolean {
   const m = model();
-  if (!to || from === 'start') return;
-  if (to === 'start') { toast('始まりには差せません（始まりからは、いちばん左の段へ自動でつながります）'); return; }
+  if (!to || from === 'start') return false;
+  if (to === 'start') { toast('始まりには差せません（始まりからは、いちばん左の段へ自動でつながります）'); return false; }
   const fromFrame = frameById(from);
   const src = stageById(from);
-  if (src && frameOf(m, src)) { toast('並列の枠の中の段からはつなげません。枠の右のプラグを差してください'); return; }
+  if (src && frameOf(m, src)) { toast('並列の枠の中の段からはつなげません。枠の右のプラグを差してください'); return false; }
   const ord = orderStages(m);
   const pos = (id: string): number => ord.findIndex((s) => s.id === id);
   const firstOf = (id: string): string | undefined => { const f = frameById(id); return f ? membersOf(m, f)[0]?.id : id; };
@@ -986,29 +986,30 @@ function link(from: string, to: string): void {
   const nameTo = to === END ? '終わり' : stageById(to)?.label ?? frameById(to)?.name ?? to;
   let said = '';
   if (fromFrame) {
-    if (pt <= pf) { toast('並列の枠からは、右にある段へだけつなげます'); return; }
+    if (pt <= pf) { toast('並列の枠からは、右にある段へだけつなげます'); return false; }
     fromFrame.next = to;
     said = `並列の枠 → ${nameTo}`;
   } else if (src) {
     if (to === from) { src.check.on = true; src.onFail = null; said = `${src.label}：判定に通らなければ、自分をやり直します`; }
     else if (pt <= pf) {
-      if (frameById(to)) { toast('差し戻しは、枠ではなく段へ差してください'); return; }
+      if (frameById(to)) { toast('差し戻しは、枠ではなく段へ差してください'); return false; }
       src.check.on = true;
       src.check.verdict = true;
       src.onFail = to;
       said = `${src.label}：判定に通らなければ「${nameTo}」へ戻します`;
     } else if (src.routes.length || src.kind === 'branch') {
       src.next = null;
-      if (src.routes.some((r) => r.to === to)) { toast('その行き先への分岐はもうあります'); return; }
+      if (src.routes.some((r) => r.to === to)) { toast('その行き先への分岐はもうあります'); return false; }
       src.routes.push({ key: `choice${src.routes.length + 1}`, to });
       said = `${src.label}：分岐を1本足しました。右で選択肢の名前を決めてください`;
     } else {
       src.next = to;
       said = `${src.label} → ${nameTo}`;
     }
-  } else return;
+  } else return false;
   toast(said);
   changed(`ケーブルを差した（${said}）`);
+  return true;
 }
 
 /** 選んでいるもの（ids を渡せばそれ）を消す。ケーブルを選んでいれば抜く */

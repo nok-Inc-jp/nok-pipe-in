@@ -151,7 +151,7 @@ function renderRow(row: GanttRow, total: number, staleAfterSec: number | null): 
     shapes.push(rect('g-wait', wb));
     if (wait.live) shapes.push(rect('g-ring', wb));
     const waitBody = `確認待ち ${formatDuration(wait.endSec - wait.startSec)}${wait.live ? ' ● 待っている' : ''}`;
-    // 待ちの帯が狭く、左の実行の帯が言葉の範囲にかかるときだけ、言葉を帯の下の行に出す（right・left は今までどおり）
+    // 言葉が左の実行の帯にかかるときは、帯の下の行に出す
     const place = placeWaitText({ wait: wb, run: rb, long: wait.live });
     if (place === 'below') {
       below = true;

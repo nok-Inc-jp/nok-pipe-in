@@ -4,6 +4,8 @@
 //   has-below と data-side="below" が、入口（幅 5% 未満で右端 85% 超の待ち）を持たない既存の確認用ページに出ないことも確かめる。
 //   設計の 1.4 は「既存のページに 5% 未満の待ちは無い見込み」だったが、実際は 7 種のページに入口がある（ENTRANCE_PAGES）。そこは変わってよい（推し 6。画面の AC-13 で見る）。
 // - AC-11：外から来た文字は escapeHtml を通る。style 属性・動き・外部の読み込み・font-size を足さない（below の規則の CSS は赤）。
+// - D0108 で直した：待ちの帯の幅（5% 未満）の条件をなくしたので、幅の広い待ちでも、字が実行の帯にかかれば下の行に出る。
+//   AC-10 で固定していた「幅 5% 以上の左」の 4 つの入力は、字が実行の帯に重なる形だったので、D0108-AC-07 の「下に出る」側へ移した。
 // - AC-15（守る）：時刻の無い記録は今までどおりの文で、has-below を出さない。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -52,7 +54,7 @@ const waitBar = (startSec: number, endSec: number, live = false) => ({ startSec,
 
 /** 行の部分だけ（最初の行の始まりから凡例の前まで）。軸・凡例・定義は含めない。 */
 function rowsOf(out: string): string {
-  const from = out.indexOf('<div class="g-row"');
+  const from = out.search(/<div class="g-row[" ]/);
   const to = out.indexOf('<div class="g-key">');
   assert.ok(from >= 0 && to > from, '行と凡例がある');
   return out.slice(from, to);
@@ -108,8 +110,8 @@ test('D0090-AC-09: below の字と行のための CSS 規則がある（.g-text[
   assert.equal((GANTT_STYLE.match(/font-size/g) ?? []).length, 1, 'font-size は .gantt の 1 か所のまま（既存の px の検査を保つ）');
 });
 
-test('D0090-AC-09: 待ちが短い（5% 未満）でも、右端が 85% 以下の待ちや、実行の帯が字の範囲にかからない待ちでは、below にも has-below にもならない（今の作りで通る。守る）', () => {
-  const noRun = renderGantt(gModel([gRow({ seq: 1, label: 'a', run: runBar(0, 50), wait: waitBar(100, 100, true) })], { live: true }));
+test('D0090-AC-09: 右端が 85% 以下の待ちや、実行の帯が字の範囲にかからない待ちでは、below にも has-below にもならない（今の作りで通る。守る）', () => {
+  const noRun = renderGantt(gModel([gRow({ seq: 1, label: 'a', run: runBar(0, 40), wait: waitBar(100, 100, true) })], { live: true }));
   assert.doesNotMatch(noRun, /has-below|data-side="below"/);
   const middle = renderGantt(gModel([gRow({ seq: 1, label: 'a', run: runBar(0, 40), wait: waitBar(40, 41, true) })], { live: true }));
   assert.doesNotMatch(middle, /has-below|data-side="below"/);
@@ -128,24 +130,14 @@ const GOLDEN: [string, GanttModel, string][] = [
     '<div class="g-row"><span class="g-label" title="a">a</span><div class="g-track"><svg class="g-bars" viewBox="0 0 100 16" preserveAspectRatio="none" aria-hidden="true"><rect class="g-run" x="0" y="0" width="35" height="16"/><rect class="g-wait" x="40" y="0" width="20" height="16"/><rect class="g-ring" x="40" y="0" width="20" height="16"/></svg><span class="g-text g-in x18">0:35</span><span class="g-text x60" data-side="right">確認待ち 0:20 ● 待っている</span></div></div>',
   ],
   [
-    '待ち 70〜86%（左）',
-    liveWait(70, 86),
-    '<div class="g-row"><span class="g-label" title="a">a</span><div class="g-track"><svg class="g-bars" viewBox="0 0 100 16" preserveAspectRatio="none" aria-hidden="true"><rect class="g-run" x="0" y="0" width="65" height="16"/><rect class="g-wait" x="70" y="0" width="16" height="16"/><rect class="g-ring" x="70" y="0" width="16" height="16"/></svg><span class="g-text g-in x33">1:05</span><span class="g-text r30" data-side="left">確認待ち 0:16 ● 待っている</span></div></div>',
+    '待ち 80〜100%（実行は 0〜20%。すき間に字が入るので左）',
+    gModel([gRow({ seq: 1, label: 'a', run: runBar(0, 20), wait: waitBar(80, 100, true) })], { live: true }),
+    '<div class="g-row"><span class="g-label" title="a">a</span><div class="g-track"><svg class="g-bars" viewBox="0 0 100 16" preserveAspectRatio="none" aria-hidden="true"><rect class="g-run" x="0" y="0" width="20" height="16"/><rect class="g-wait" x="80" y="0" width="20" height="16"/><rect class="g-ring" x="80" y="0" width="20" height="16"/></svg><span class="g-text g-in x10">0:20</span><span class="g-text r20" data-side="left">確認待ち 0:20 ● 待っている</span></div></div>',
   ],
   [
-    '待ち 90〜96%（幅 6%・左）',
-    liveWait(90, 96),
-    '<div class="g-row"><span class="g-label" title="a">a</span><div class="g-track"><svg class="g-bars" viewBox="0 0 100 16" preserveAspectRatio="none" aria-hidden="true"><rect class="g-run" x="0" y="0" width="85" height="16"/><rect class="g-wait" x="90" y="0" width="6" height="16"/><rect class="g-ring" x="90" y="0" width="6" height="16"/></svg><span class="g-text g-in x43">1:25</span><span class="g-text r10" data-side="left">確認待ち 0:06 ● 待っている</span></div></div>',
-  ],
-  [
-    '待ち 90〜100%（左）',
-    liveWait(90, 100),
-    '<div class="g-row"><span class="g-label" title="a">a</span><div class="g-track"><svg class="g-bars" viewBox="0 0 100 16" preserveAspectRatio="none" aria-hidden="true"><rect class="g-run" x="0" y="0" width="85" height="16"/><rect class="g-wait" x="90" y="0" width="10" height="16"/><rect class="g-ring" x="90" y="0" width="10" height="16"/></svg><span class="g-text g-in x43">1:25</span><span class="g-text r10" data-side="left">確認待ち 0:10 ● 待っている</span></div></div>',
-  ],
-  [
-    '待ち中でない 60〜95%（実行は 0〜50%・左）',
-    gModel([gRow({ seq: 1, label: 'a', run: runBar(0, 50), wait: waitBar(60, 95) })]),
-    '<div class="g-row"><span class="g-label" title="a">a</span><div class="g-track"><svg class="g-bars" viewBox="0 0 100 16" preserveAspectRatio="none" aria-hidden="true"><rect class="g-run" x="0" y="0" width="50" height="16"/><rect class="g-wait" x="60" y="0" width="35" height="16"/></svg><span class="g-text g-in x25">0:50</span><span class="g-text r40" data-side="left">確認待ち 0:35</span></div></div>',
+    '待ち中でない 60〜95%（実行は 0〜30%。すき間に字が入るので左）',
+    gModel([gRow({ seq: 1, label: 'a', run: runBar(0, 30), wait: waitBar(60, 95) })]),
+    '<div class="g-row"><span class="g-label" title="a">a</span><div class="g-track"><svg class="g-bars" viewBox="0 0 100 16" preserveAspectRatio="none" aria-hidden="true"><rect class="g-run" x="0" y="0" width="30" height="16"/><rect class="g-wait" x="60" y="0" width="35" height="16"/></svg><span class="g-text g-in x15">0:30</span><span class="g-text r40" data-side="left">確認待ち 0:35</span></div></div>',
   ],
 ];
 
@@ -164,6 +156,22 @@ test('D0090-AC-10: 時系列に待ちの無い行（実行だけ・実行の帯�
   assert.doesNotMatch(out, /has-below/);
   assert.match(out, /<span class="g-note">時刻の記録なし<\/span>/);
 });
+
+// ---- D0108-AC-07：幅の広い待ちでも、字が実行の帯にかかれば下の行に出る ----
+
+for (const [name, model, r, body] of [
+  ['待ち 70〜86%（実行は 0〜65%）', liveWait(70, 86), 14, '確認待ち 0:16 ● 待っている'],
+  ['待ち 90〜96%（実行は 0〜85%）', liveWait(90, 96), 4, '確認待ち 0:06 ● 待っている'],
+  ['待ち 90〜100%（実行は 0〜85%）', liveWait(90, 100), 0, '確認待ち 0:10 ● 待っている'],
+  ['待ち中でない 60〜95%（実行は 0〜50%）', gModel([gRow({ seq: 1, label: 'a', run: runBar(0, 50), wait: waitBar(60, 95) })]), 5, '確認待ち 0:35'],
+] as const) {
+  test(`D0108-AC-07: ${name}：確認待ちの字は、待ちの帯の右端にそろえて下の行に出る（行は has-below。帯は変わらない）`, () => {
+    const out = rowsOf(renderGantt(model));
+    assert.ok(out.startsWith('<div class="g-row has-below">'));
+    assert.ok(out.includes(`<span class="g-text r${r}" data-side="below">${body}</span>`), out);
+    assert.doesNotMatch(out, /data-side="left"/);
+  });
+}
 
 // ---- AC-10 の根拠：入口を持たない既存の確認用ページに、新しい置き方は出ない ----
 
@@ -197,41 +205,52 @@ async function existingPages(): Promise<[string, string][]> {
 
 const WAIT_RECT = /class=\\*"g-wait\\*" x=\\*"([\d.]+)\\*" y=\\*"[\d.]+\\*" width=\\*"([\d.]+)/g;
 
-/** 新しい置き方の入口になりうる待ちの帯（幅 5% 未満で右端が 85% 超）を持つページ。設計の 1.4 は「無い見込み」と書いたが、実際には下の 7 つにある。 */
-const ENTRANCE_PAGES = ['runs', 'runs-omitted', 'stale', 'stale-soon', 'artifacts', 'tools', 'reply'];
+/** 下の行に出る入口になりうる待ちの帯（右端が 85% 超）を持つページ。waiting は、D0108 で待ちの帯の幅の条件をなくして入った。 */
+const ENTRANCE_PAGES = ['waiting', 'runs', 'runs-omitted', 'stale', 'stale-soon', 'artifacts', 'tools', 'reply'];
 
 function hasEntrance(html: string): boolean {
-  return [...html.matchAll(WAIT_RECT)].some((m) => Number(m[2]) < 5 && Number(m[1]) + Number(m[2]) > 85);
+  return [...html.matchAll(WAIT_RECT)].some((m) => Number(m[1]) + Number(m[2]) > 85);
 }
+const BELOW_ROW = /class=\\*"g-row has-below/;
+// ページの <style> には .g-text[data-side="below"] の規則が入るので、言葉の要素（span）に絞って見る
+const BELOW_TEXT = /<span[^>]*data-side=\\*"below/;
 
-test('D0090-AC-10: 既存の確認用ページのうち、新しい置き方の入口の待ちを持たないページ（done・running・waiting・budget・check・group・chat）の時系列に、has-below の行と data-side="below" の字は出ない（今の作りで通る。守る）', async () => {
+test('D0090-AC-10・D0108-AC-05: 既存の確認用ページのうち、右端が 85% を超える待ちを持たないページ（done・running・budget・check・group・chat）の時系列に、has-below の行と data-side="below" の字は出ない（守る）', async () => {
   let checked = 0;
   for (const [name, html] of await existingPages()) {
     if (ENTRANCE_PAGES.includes(name)) continue;
     checked += 1;
-    assert.doesNotMatch(html, /class=\\*"g-row has-below/, `${name}: has-below の行が出ない`);
-    // ページの <style> には .g-text[data-side="below"] の規則が入るので、言葉の要素（span）に絞って見る
-    assert.doesNotMatch(html, /<span[^>]*data-side=\\*"below/, `${name}: data-side="below" が出ない`);
+    assert.doesNotMatch(html, BELOW_ROW, `${name}: has-below の行が出ない`);
+    assert.doesNotMatch(html, BELOW_TEXT, `${name}: data-side="below" が出ない`);
   }
-  assert.ok(checked >= 10, `確かめたページが ${checked} 件しかない`);
+  assert.ok(checked >= 9, `確かめたページが ${checked} 件しかない`);
 });
 
-test('D0090-AC-10: （前提の記録）新しい置き方の入口（幅 5% 未満で右端が 85% 超の待ち）を持つ確認用ページは runs・runs-omitted・stale・stale-soon・artifacts・tools・reply だけ。ほかのページには無い（今の作りで通る。守る）', async () => {
-  const withEntrance = (await existingPages()).filter(([, html]) => hasEntrance(html)).map(([name]) => name);
-  assert.deepEqual(withEntrance, ENTRANCE_PAGES);
-});
+/** ページの中の、確認待ちの字がある行（本体を JSON で持つページは、文字の戻しをしてから探す）：実行の帯の右端・待ちの帯の左端・字の置き場所。 */
+function waitRows(html: string): { runEnd: number; waitLeft: number; side: string; long: boolean }[] {
+  const plain = html.replace(/\\u003c/gi, '<').replace(/\\u003e/gi, '>').replace(/\\+"/g, '"');
+  return plain.split(/(?=<div class="g-row[" ])/).slice(1).flatMap((row) => {
+    const run = /<rect class="g-run[^"]*" x="([\d.]+)" y="0" width="([\d.]+)"/.exec(row);
+    const wait = /<rect class="g-wait" x="([\d.]+)"/.exec(row);
+    const text = /data-side="(\w+)">確認待ち ([^<]*)</.exec(row);
+    return run && wait && text ? [{ runEnd: Number(run[1]) + Number(run[2]), waitLeft: Number(wait[1]), side: text[1]!, long: text[2]!.includes('●') }] : [];
+  });
+}
 
-test('D0090-AC-10: 入口を持つ 7 ページ以外の待ちの帯は、幅が 5% 未満でも右端が 85% 以下（置き場所は今のまま right）で、見え方が変わらない（今の作りで通る。守る）', async () => {
-  let waits = 0;
-  for (const [name, html] of await existingPages()) {
-    if (ENTRANCE_PAGES.includes(name)) continue;
-    for (const m of html.matchAll(WAIT_RECT)) {
-      waits += 1;
-      const width = Number(m[2]);
-      assert.ok(width >= 5 || Number(m[1]) + width <= 85, `${name}: 幅 ${width}%・右端 ${Number(m[1]) + width}%`);
+test('D0108-AC-07: 右端が 85% を超える待ちを持つ確認用ページは 8 つ。字を左に出すのは、実行の帯とのすき間に字（短い 27%・長い 55%）が入る行だけで、ほかは下の行に出す', async () => {
+  const pages = await existingPages();
+  assert.deepEqual(pages.filter(([, html]) => hasEntrance(html)).map(([name]) => name), ENTRANCE_PAGES);
+  let below = 0;
+  for (const [name, html] of pages) {
+    const rows = waitRows(html);
+    if (ENTRANCE_PAGES.includes(name)) assert.ok(rows.length > 0, `${name}: 確認待ちの行が読める`);
+    for (const r of rows) {
+      if (r.side === 'below') below += 1;
+      if (r.side === 'left') assert.ok(r.runEnd <= r.waitLeft - (r.long ? 55 : 27), `${name}: ${JSON.stringify(r)}`);
     }
+    if (name === 'waiting') assert.deepEqual(rows.filter((r) => r.waitLeft > 70).map((r) => r.side), ['below'], '確認待ちの見本の、いま待っている行');
   }
-  assert.ok(waits > 0, '待ちの帯を持つページがある');
+  assert.ok(below >= 8, `下の行に出た字が ${below} 件しかない`);
 });
 
 // ---- AC-11：外から来た文字・CSP ----
