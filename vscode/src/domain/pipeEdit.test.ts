@@ -18,16 +18,16 @@ function sample(): PipeModel {
   const m = newPipe('edit');
   m.stages = [
     stage('a', 'research', 100, 100, { next: 'b' }),
-    stage('b', 'branch', 400, 80, { routes: [{ key: 'x', to: 'c' }] }),
-    stage('c', 'research', 700, 100, { next: 'F', check: { on: true, verdict: true, command: '', maxRetries: 2 }, onFail: 'a' }),
-    stage('f1', 'docs', 1050, 40),
-    stage('f2', 'docs', 1050, 200),
-    stage('d', 'research', 1500, 100, { next: END }),
-    stage('n', 'code', 100, 500),
+    stage('b', 'branch', 80, 400, { routes: [{ key: 'x', to: 'c' }] }),
+    stage('c', 'research', 100, 700, { next: 'F', check: { on: true, verdict: true, command: '', maxRetries: 2 }, onFail: 'a' }),
+    stage('f1', 'docs', 20, 1040),
+    stage('f2', 'docs', 240, 1040),
+    stage('d', 'research', 100, 1400, { next: END }),
+    stage('n', 'code', 700, 100),
   ];
-  m.frames = [{ id: 'F', name: 'g', x: 1000, y: 0, w: 320, h: 340, next: 'd' }];
-  m.start = { x: -200, y: 110 };
-  m.end = { x: 1800, y: 110 };
+  m.frames = [{ id: 'F', name: 'g', x: 0, y: 1000, w: 460, h: 160, next: 'd' }];
+  m.start = { x: 150, y: -200 };
+  m.end = { x: 150, y: 1700 };
   return m;
 }
 const st = (m: PipeModel, id: string): StageModel => m.stages.find((s) => s.id === id)!;
@@ -52,14 +52,14 @@ test('AC-66: 複製した段は id が新しく、name と成果物が重なら�
 
 test('AC-66: 選んだもの同士のつながりは貼った先どうしにつけ替え、外へのつながりは外す', () => {
   const m = sample();
-  const added = pasteClip(m, copyItems(m, ['a', 'b', 'c']), { x: 0, y: 600 }, fresh);
+  const added = pasteClip(m, copyItems(m, ['a', 'b', 'c']), { x: 600, y: 0 }, fresh);
   const [a2, b2, c2] = added.map((id) => st(m, id));
   assert.equal(a2!.next, b2!.id);
   assert.deepEqual(b2!.routes, [{ key: 'x', to: c2!.id }]);
   assert.equal(c2!.onFail, a2!.id);
   assert.equal(c2!.next, null); // 枠 F は写していない
   // 外へ出るつながりだけの段：終わりへのつながりも外へのつながりとして外す
-  const d2 = st(m, pasteClip(m, copyItems(m, ['d']), { x: 0, y: 600 }, fresh)[0]!);
+  const d2 = st(m, pasteClip(m, copyItems(m, ['d']), { x: 600, y: 0 }, fresh)[0]!);
   assert.equal(d2.next, null);
 });
 
@@ -73,7 +73,7 @@ test('AC-66: 写したあとに元を変えても、写しは変わらない', (
 
 test('AC-66: 枠を写すと中の段も一緒に写り、枠の名前も重ならないようにする', () => {
   const m = sample();
-  const added = pasteClip(m, copyItems(m, ['F']), { x: 0, y: 500 }, fresh);
+  const added = pasteClip(m, copyItems(m, ['F']), { x: 600, y: 0 }, fresh);
   const f2 = m.frames.find((f) => added.includes(f.id))!;
   assert.ok(f2);
   assert.equal(f2.name, 'g-2');
@@ -109,7 +109,7 @@ test('AC-65: 枠に入れると枠の段になり、入りきらなければ枠�
   assert.equal(frameOf(m, c), F);
   const z = blockSize(c.kind);
   assert.ok(c.y + z.h <= F.y + F.h && c.x >= F.x && c.x + z.w <= F.x + F.w, '段がまるごと枠の中にある');
-  assert.ok(F.h > 340, '枠を高くした');
+  assert.ok(F.w > 460, '枠を横に広げた');
   assert.equal(c.next, null);
   assert.equal(c.onFail, null);
   assert.match(r.message, /外し/);
@@ -158,11 +158,11 @@ test('つながっていない段を見分ける（出るつなぎも、入る�
 
 test('AC-68: 囲んだ四角にまるごと入るブロックと枠を選ぶ', () => {
   const m = sample();
-  assert.deepEqual(itemsInRect(m, { x: 50, y: 50, w: 700, h: 200 }), ['a', 'b']);
-  assert.deepEqual(itemsInRect(m, { x: 990, y: -10, w: 400, h: 400 }), ['f1', 'f2', 'F']);
-  assert.deepEqual(itemsInRect(m, { x: -100, y: 1000, w: 10, h: 10 }), []);
+  assert.deepEqual(itemsInRect(m, { x: 50, y: 50, w: 400, h: 500 }), ['a', 'b']);
+  assert.deepEqual(itemsInRect(m, { x: -10, y: 990, w: 500, h: 200 }), ['f1', 'f2', 'F']);
+  assert.deepEqual(itemsInRect(m, { x: -100, y: 3000, w: 10, h: 10 }), []);
   // 逆向きに囲んでも（幅や高さが負でも）同じ
-  assert.deepEqual(itemsInRect(m, { x: 750, y: 250, w: -700, h: -200 }), ['a', 'b']);
+  assert.deepEqual(itemsInRect(m, { x: 450, y: 550, w: -400, h: -500 }), ['a', 'b']);
 });
 
 test('AC-66（画面で見つけた不具合）：枠を含めて貼るときは、元の枠と重ならない所までずらす（写しの段が元の枠に入らない）', () => {

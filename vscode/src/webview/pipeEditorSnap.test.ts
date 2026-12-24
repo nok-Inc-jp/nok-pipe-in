@@ -31,12 +31,12 @@ test('D0108-AC-02: 押し込みの動きは、link が差さったと答えた�
   assert.equal(body.split('st.snapped = {').length - 1, 1, '入れる所は 1 つだけ');
 });
 
-test('D0108-AC-02: link は差さったかどうかを返す：断る道はどれも false、つなぎを書き換えて知らせたあとだけ true', () => {
+// 断る決まりは domain の plugIn に移した（D0109）。どの断り方でも changed: false を返すことは pipeOrder.test.ts が確かめる
+test('D0108-AC-02: link は差さったかどうかを返す：断られたら false、つなぎを書き換えて知らせたあとだけ true', () => {
   assert.match(CODE, /function link\(from: string, to: string\): boolean \{/);
   const body = functionBody(CODE, 'link') ?? '';
-  const refusals = [...body.matchAll(/toast\('[^']*'\); return( \w+)?;/g)].map((m) => m[1]);
-  assert.ok(refusals.length >= 5, `断る道が ${refusals.length} しか見つからない`);
-  assert.deepEqual([...new Set(refusals)], [' false']);
+  const refused = body.indexOf('if (!r.changed) return false;'), told = body.indexOf('toast(r.message)'), saved = body.indexOf('changed(`'), done = body.indexOf('return true;');
+  assert.ok(told >= 0 && told < refused, '断った理由を知らせてから false を返す');
+  assert.ok(refused < saved && saved < done, '書き換えを記録したあとに true を返す');
   assert.equal(body.split('return true;').length - 1, 1, 'true を返すのは 1 か所');
-  assert.ok(body.indexOf('return true;') > body.indexOf('changed('), '記録したあとに返す');
 });

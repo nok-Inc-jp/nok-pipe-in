@@ -1,4 +1,4 @@
-// ケーブルの通り道：段や枠をよけ、同じ通路では高さをずらし、コンセントは入ってくる本数だけ並べる。
+// ケーブルの通り道：段や枠をよけ、同じ通路では横にずらし、コンセントは入ってくる本数だけ並べる。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { autoLayout, blockSize, freeSpot, frameOf, newPipe, newStage, pipeFromFiles } from './pipeModel.ts';
@@ -16,16 +16,16 @@ function stage(over: Partial<StageModel> & { id: string; name: string }): StageM
   };
 }
 
-/** 一直線の3つ（a → b → c）と、a から c へ飛ぶ分岐。b が途中にあるので、分岐のケーブルは b をよける。 */
+/** 上から下へ一直線の3つ（a → b → c）と、a から c へ飛ぶ分岐。b が途中にあるので、分岐のケーブルは b をよける。 */
 function sample(): PipeModel {
   const m = newPipe('wires');
   m.stages = [
     stage({ id: 'a', name: 'a', kind: 'branch', x: 100, y: 100, routes: [{ key: 'one', to: 'b' }, { key: 'two', to: 'c' }] }),
-    stage({ id: 'b', name: 'b', x: 400, y: 100, next: 'c' }),
-    stage({ id: 'c', name: 'c', x: 700, y: 100, next: 'end', check: { on: true, verdict: true, command: '', maxRetries: 2 }, onFail: 'a' }),
+    stage({ id: 'b', name: 'b', x: 120, y: 400, next: 'c' }),
+    stage({ id: 'c', name: 'c', x: 120, y: 700, next: 'end', check: { on: true, verdict: true, command: '', maxRetries: 2 }, onFail: 'a' }),
   ];
-  m.start = { x: -150, y: 120 };
-  m.end = { x: 1000, y: 120 };
+  m.start = { x: 170, y: -150 };
+  m.end = { x: 170, y: 1000 };
   return m;
 }
 
@@ -51,22 +51,22 @@ test('AC-28: ケーブルは、つないでいない段の上を通らない', (
   }
 });
 
-test('AC-28: 同じ段へ入るケーブルは、別々のコンセントに差す（高さがずれる）', () => {
+test('AC-28: 同じ段へ入るケーブルは、別々のコンセントに差す（横にずれる）', () => {
   const m = sample();
   const into = layoutWires(m).filter((w) => w.to === 'c' && w.kind !== 'return');
   assert.equal(into.length, 2);
-  const ys = into.map((w) => w.points[w.points.length - 1]!.y);
-  assert.notEqual(ys[0], ys[1]);
-  for (const w of into) assert.equal(w.points[w.points.length - 1]!.x, blockRect(m, 'c').x - 16); // コンセントの面で止まる
+  const xs = into.map((w) => w.points[w.points.length - 1]!.x);
+  assert.notEqual(xs[0], xs[1]);
+  for (const w of into) assert.equal(w.points[w.points.length - 1]!.y, blockRect(m, 'c').y - 16); // コンセントの面で止まる
 });
 
-test('AC-28: 差し戻しは、段の下か上を回って、戻す先のコンセントへ', () => {
+test('AC-28: 差し戻しは、段の右か左を回って、戻す先のコンセントへ', () => {
   const m = sample();
   const back = layoutWires(m).find((w) => w.kind === 'return')!;
   assert.equal(back.from, 'c');
   assert.equal(back.to, 'a');
   const ra = blockRect(m, 'a'), last = back.points[back.points.length - 1]!;
-  assert.ok(last.y > ra.y + ra.h || last.y < ra.y, '戻す先の上か下のコンセントへ差す');
+  assert.ok(last.x > ra.x + ra.w || last.x < ra.x, '戻す先の右か左のコンセントへ差す');
   assert.equal(segmentsHit(back.points, blockRect(m, 'b')), false);
 });
 
@@ -81,8 +81,8 @@ test('AC-28: 自動で並べた見本でも、ケーブルが段の上を通ら�
   }
 });
 
-// 本物の見本を描いて見つかったこと：上の通路で、差し戻しと前へ進むケーブルが近い高さで横に重なっていた。
-test('AC-28: 違うケーブルの横の区間は、近い高さで重ならない（差し戻しと前へ進むケーブルも）', async () => {
+// 本物の見本を描いて見つかったこと：同じ通路で、差し戻しと前へ進むケーブルが近い所で重なっていた。
+test('AC-28: 違うケーブルの同じ向きの区間は、近い所で重ならない（差し戻しと前へ進むケーブルも）', async () => {
   const { pipeFromFiles } = await import('./pipeModel.ts');
   const m = pipeFromFiles('w', `[pipe]
 kind = "linear"
@@ -126,20 +126,24 @@ name = "spec"
 output = "6.md"
 prompt = "x"
 `, {}, null);
-  const horizontal = layoutWires(m).map((w) => {
-    const segs: { y: number; lo: number; hi: number }[] = [];
+  // 横の区間（向き x）と縦の区間（向き y）のどちらも見る。at は区間のある高さ（横なら y、縦なら x）
+  const runs = layoutWires(m).map((w) => {
+    const segs: { along: 'x' | 'y'; at: number; lo: number; hi: number }[] = [];
     for (let i = 1; i < w.points.length; i++) {
       const a = w.points[i - 1]!, b = w.points[i]!;
-      if (Math.abs(a.y - b.y) < 0.5 && Math.abs(a.x - b.x) > 30) segs.push({ y: a.y, lo: Math.min(a.x, b.x), hi: Math.max(a.x, b.x) });
+      for (const [along, across] of [['x', 'y'], ['y', 'x']] as const) {
+        if (Math.abs(a[across] - b[across]) < 0.5 && Math.abs(a[along] - b[along]) > 30) segs.push({ along, at: a[across], lo: Math.min(a[along], b[along]), hi: Math.max(a[along], b[along]) });
+      }
     }
     return { id: `${w.kind}:${w.from}→${w.to}`, segs };
   });
-  for (let i = 0; i < horizontal.length; i++) {
-    for (let j = i + 1; j < horizontal.length; j++) {
-      for (const p of horizontal[i]!.segs) {
-        for (const q of horizontal[j]!.segs) {
-          const overlap = Math.min(p.hi, q.hi) - Math.max(p.lo, q.lo);
-          assert.ok(!(Math.abs(p.y - q.y) < 8 && overlap > 20), `${horizontal[i]!.id} と ${horizontal[j]!.id} が y=${p.y} あたりで重なる`);
+  assert.ok(runs.some((r) => r.segs.some((s) => s.along === 'x')) && runs.some((r) => r.segs.some((s) => s.along === 'y')), '横の区間も縦の区間もある');
+  for (let i = 0; i < runs.length; i++) {
+    for (let j = i + 1; j < runs.length; j++) {
+      for (const p of runs[i]!.segs) {
+        for (const q of runs[j]!.segs) {
+          const overlap = p.along === q.along ? Math.min(p.hi, q.hi) - Math.max(p.lo, q.lo) : 0;
+          assert.ok(!(Math.abs(p.at - q.at) < 8 && overlap > 20), `${runs[i]!.id} と ${runs[j]!.id} が ${p.at} あたりで重なる（${p.along} の向き）`);
         }
       }
     }
@@ -240,9 +244,9 @@ test('D0005-AC-03: 前の段へ戻す段には、B から A への差し戻し�
   const m = newPipe('back');
   m.stages = [
     stage({ id: 'a', name: 'a', x: 100, y: 100, next: 'b' }),
-    stage({ id: 'b', name: 'b', x: 400, y: 100, next: 'end', check: { on: true, verdict: true, command: '', maxRetries: 2 }, onFail: 'a' }),
+    stage({ id: 'b', name: 'b', x: 100, y: 400, next: 'end', check: { on: true, verdict: true, command: '', maxRetries: 2 }, onFail: 'a' }),
   ];
-  m.end = { x: 700, y: 120 };
+  m.end = { x: 150, y: 700 };
   const back = layoutWires(m).filter((w) => w.kind === 'return');
   assert.equal(back.length, 1);
   assert.equal(back[0]!.from, 'b');
@@ -305,14 +309,14 @@ test('D0007-AC-31: ひもの曲線は、渡した点をすべて順に通る（�
   ends.forEach((e, i) => assert.ok(near(e, pts[i + 1]!), `${i}: ${JSON.stringify(e)}`));
 });
 
-test('D0007-AC-33: 置いたケーブルの終わりは、次の段・分岐なら右向き、差し戻しなら縦向きでコンセントに入る', () => {
+test('D0007-AC-33: 置いたケーブルの終わりは、次の段・分岐なら下向き、差し戻しなら横向きでコンセントに入る', () => {
   const m = sample();
   for (const w of layoutWires(m)) {
     if (w.kind === 'start') continue;
     const c = curvePoints(w.points), a = c.at(-2)!, b = c.at(-1)!;
     assert.deepEqual(b, w.points.at(-1));
-    if (w.kind === 'return') assert.ok(Math.abs(b.x - a.x) < 1e-6 && Math.abs(b.y - a.y) > 0, `${w.from}→${w.to}`);
-    else assert.ok(Math.abs(b.y - a.y) < 1e-6 && b.x > a.x, `${w.from}→${w.to}`);
+    if (w.kind === 'return') assert.ok(Math.abs(b.y - a.y) < 1e-6 && Math.abs(b.x - a.x) > 0, `${w.from}→${w.to}`);
+    else assert.ok(Math.abs(b.x - a.x) < 1e-6 && b.y > a.y, `${w.from}→${w.to}`);
   }
 });
 
@@ -330,7 +334,7 @@ test('D0007-AC-34: 間に挟む先は、描いた曲線との距離で探す（�
 test('D0007-AC-36（画面で見つけた不具合）：動かしている、つながっていない段はよける相手から外せる（ケーブルの上に重ねても逃げない）', () => {
   const m = sample(), before = layoutWires(m);
   // b → c のケーブルの上に、つながっていない段 n を重ねる
-  m.stages.push(stage({ id: 'n', name: 'n', x: 560, y: 90 }));
+  m.stages.push(stage({ id: 'n', name: 'n', x: 130, y: 540 }));
   const avoided = layoutWires(m);
   assert.notDeepEqual(avoided.map((w) => w.points), before.map((w) => w.points), 'ふつうは n をよける');
   assert.deepEqual(layoutWires(m, { ignore: 'n' }).map((w) => w.points), before.map((w) => w.points));

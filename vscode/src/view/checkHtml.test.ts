@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { END, newPipe, newStage } from '../domain/pipeModel.ts';
 import type { BlockKind, PipeModel, StageModel } from '../domain/pipeModel.ts';
 import * as pipeCheck from '../domain/pipeCheck.ts';
-import { checkBoxHtml, checkChip, checkChipHtml } from './checkHtml.ts';
+import { checkBoxHtml, checkChip } from './checkHtml.ts';
 
 function stage(id: string, kind: BlockKind, x: number, y: number, over: Partial<StageModel> = {}): StageModel {
   return { ...newStage(id, kind, id), prompt: 'x', x, y, ...over };
@@ -42,8 +42,8 @@ test('D0005-AC-08: 前の段へ戻す段の札は「判定 ↩」で、説明に
   assert.equal(chip.text, '判定 ↩');
   assert.match(chip.title, /<b>調べる/);
   assert.match(chip.title, /3 回/);
-  const html = checkChipHtml(m, st(m, 'c'));
-  assert.match(html, /判定 ↩/);
+  // 札は右の欄にだけ出る（D0109）。戻す先の名前は、そこでもそのまま HTML にしない
+  const html = checkBoxHtml(m, st(m, 'c'));
   assert.match(html, /&lt;b&gt;調べる/);
   assert.doesNotMatch(html, /<b>/);
 });
@@ -51,7 +51,6 @@ test('D0005-AC-08: 前の段へ戻す段の札は「判定 ↩」で、説明に
 test('D0005-AC-09: 判定がオフの段には、札が出ない', () => {
   const m = sample();
   assert.equal(checkChip(m, st(m, 'a')), null);
-  assert.equal(checkChipHtml(m, st(m, 'a')), '');
 });
 
 test('D0005-AC-10: 判定の箱には、見出し「判定」と「判定する」のスイッチ（#b-check）がある', () => {

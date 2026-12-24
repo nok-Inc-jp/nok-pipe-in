@@ -1,5 +1,6 @@
 // 保存した版の記録・一覧・読み込み。置き場所は口 VersionStore の向こう（infra/fsVersions.ts。拡張の保存場所の中だけ）。
 // プロジェクトには何も書かない。パネルから来た id は、一覧にあるときだけ読む。
+import { downward } from '../domain/pipeLegacy.ts';
 import { isPipeModel } from '../domain/pipeModel.ts';
 import type { PipeModel } from '../domain/pipeModel.ts';
 import { isVersionId, sortVersions, versionFile, versionFromFile, versionId, versionsToDrop } from '../domain/pipeVersions.ts';
@@ -30,14 +31,14 @@ export async function recordVersion(store: VersionStore, m: PipeModel, savedAt: 
   return list.filter((v) => !drop.has(v.id));
 }
 
-/** 一覧にある版だけを読み、形を確かめて、名前はこのパイプに直す。読めなければ null */
+/** 一覧にある版だけを読み、形を確かめて、名前はこのパイプに直す。前の版が残した形（左から右）は、縦に並べ直す（D0109）。読めなければ null */
 export async function readVersion(store: VersionStore, name: string, id: string): Promise<PipeModel | null> {
   if (!isVersionId(id) || !(await listVersions(store, name)).some((v) => v.id === id)) return null;
   const text = await store.read(folder(name), versionFile(id));
   if (text === null) return null;
   try {
     const v: unknown = JSON.parse(text);
-    return isPipeModel(v) ? { ...v, name } : null;
+    return isPipeModel(v) ? downward({ ...v, name }) : null;
   } catch {
     return null;
   }

@@ -69,6 +69,8 @@ export interface PipeModel {
   frames: FrameModel[];
   start: Point;
   end: Point;
+  /** 位置の向きの印。'down' は上から下（D0109）。前の版が残した形（左から右）には無い（domain/pipeLegacy.ts が並べ直す） */
+  flow?: 'down';
 }
 
 export class PipeLoadError extends Error {}
@@ -85,17 +87,24 @@ const REFS_HEADING = '\n\n## 先に読むファイル\n\n';
 
 // ---- 大きさ ------------------------------------------------------------------
 
+// 幅は 20 の倍数：中心も 10 の倍数にそろい、10 ずつ動かしたときに、上下の段がまっすぐつながる
 const SIZES: Record<BlockKind, { w: number; h: number }> = {
-  research: { w: 214, h: 84 },
-  agent: { w: 214, h: 84 },
-  docs: { w: 214, h: 92 },
-  tests: { w: 214, h: 84 },
-  code: { w: 214, h: 84 },
-  verify: { w: 226, h: 84 },
-  branch: { w: 196, h: 128 },
-  outside: { w: 226, h: 84 },
+  research: { w: 220, h: 64 },
+  agent: { w: 240, h: 64 },
+  docs: { w: 200, h: 72 },
+  tests: { w: 240, h: 64 },
+  code: { w: 220, h: 64 },
+  verify: { w: 260, h: 64 },
+  branch: { w: 260, h: 104 },
+  outside: { w: 240, h: 64 },
 };
-export const TERMINAL_SIZE = { w: 132, h: 56 };
+export const TERMINAL_SIZE = { w: 120, h: 36 };
+/** ブロックの外形（フローチャートの形） */
+export type ShapeName = 'process' | 'predefined' | 'document' | 'subroutine' | 'chamfer' | 'hexagon' | 'diamond' | 'parallelogram' | 'terminal';
+const SHAPES: Record<BlockKind, ShapeName> = {
+  research: 'process', agent: 'predefined', docs: 'document', tests: 'subroutine', code: 'chamfer', verify: 'hexagon', branch: 'diamond', outside: 'parallelogram',
+};
+export const blockShape = (kind: BlockKind): ShapeName => SHAPES[kind];
 export const blockSize = (kind: BlockKind): { w: number; h: number } => SIZES[kind] ?? SIZES.research;
 
 export const isPipeName = (name: string): boolean => NAME_RE.test(name) && !RESERVED.has(name);
@@ -108,17 +117,19 @@ export function frameOf(m: PipeModel, s: StageModel): FrameModel | null {
   return m.frames.find((f) => cx > f.x && cx < f.x + f.w && cy > f.y && cy < f.y + f.h) ?? null;
 }
 
-/** pipe.toml に書く順番：左から右（枠の中の段は枠の位置で、上から下） */
+/**
+ * pipe.toml に書く順番：stages の並びそのもの（位置では決めない。D0109）。同じ枠の段は、最初の段の所にまとめる。
+ * つなぎを変えたあとに並びを決め直すのは domain/pipeOrder.ts の settleOrder。
+ */
 export function orderStages(m: PipeModel): StageModel[] {
-  const key = (s: StageModel): [number, number, string, number] => {
-    const f = frameOf(m, s);
-    return f ? [f.x, 0, f.id, s.y] : [s.x, 1, '', s.y];
-  };
-  return [...m.stages].sort((a, b) => {
-    const ka = key(a), kb = key(b);
-    for (let i = 0; i < 4; i++) if (ka[i] !== kb[i]) return ka[i]! < kb[i]! ? -1 : 1;
-    return 0;
-  });
+  const inFrame = new Map(m.stages.map((s) => [s, frameOf(m, s)?.id ?? null]));
+  const out: StageModel[] = [], done = new Set<string>();
+  for (const s of m.stages) {
+    const f = inFrame.get(s) ?? null;
+    if (f === null) out.push(s);
+    else if (!done.has(f)) { done.add(f); out.push(...m.stages.filter((x) => inFrame.get(x) === f)); }
+  }
+  return out;
 }
 
 export const membersOf = (m: PipeModel, f: FrameModel): StageModel[] => orderStages(m).filter((s) => frameOf(m, s) === f);
@@ -133,7 +144,7 @@ export function targetName(m: PipeModel, id: string | null): string {
 
 /**
  * 新しいブロックを置く場所：狙った点を中心に、ほかのブロック・枠・始まりと終わりから 60 離れた空きを近い順に探す
- * （横はプラグとコンセント、縦は差し戻しのケーブルが通る分）。
+ * （縦はプラグとコンセント、横は差し戻しのケーブルが通る分）。
  * 押して置いたブロックが重なったり、うっかり並列の枠に入ったりしないように（ドラッグで置くときは使わない）。
  */
 export function freeSpot(m: PipeModel, size: { w: number; h: number }, at: Point): Point {
@@ -160,7 +171,7 @@ export function freeSpot(m: PipeModel, size: { w: number; h: number }, at: Point
 // ---- 新しいパイプ・段 ----------------------------------------------------------
 
 export function newPipe(name: string): PipeModel {
-  return { name, label: name, description: '', input: 'optional', maxSteps: 50, stages: [], frames: [], start: { x: 20, y: 200 }, end: { x: 460, y: 200 } };
+  return { name, label: name, description: '', input: 'optional', maxSteps: 50, stages: [], frames: [], start: { x: 200, y: 20 }, end: { x: 200, y: 260 }, flow: 'down' };
 }
 
 export function newStage(id: string, kind: BlockKind, name: string): StageModel {
@@ -202,11 +213,19 @@ function inferKind(s: StageModel): BlockKind {
   return 'research';
 }
 
-interface Layout {
-  stages?: Record<string, { x?: number; y?: number; kind?: string }>;
+interface Places {
+  stages?: Record<string, { x?: number; y?: number }>;
   frames?: Record<string, { x?: number; y?: number; w?: number; h?: number }>;
   start?: Point;
   end?: Point;
+}
+/**
+ * layout.json。縦の位置は down に書く。前の版はいちばん上の stages の x・y を「左から右の位置」と読むので、そこには種類だけを書く
+ * （前の版で開くと、順番も種類もそのままで、自動で並べた形になる。D0109）。
+ */
+interface Layout {
+  stages?: Record<string, { kind?: string }>;
+  down?: Places;
 }
 
 export function pipeFromFiles(name: string, tomlText: string, files: Record<string, string>, layoutJson: string | null): PipeModel {
@@ -306,92 +325,125 @@ export function pipeFromFiles(name: string, tomlText: string, files: Record<stri
   }
   m.stages.forEach((s) => { s.kind = inferKind(s); });
 
-  // 位置：layout.json があればそれを、なければ自動で並べる
+  // 位置：layout.json に縦の位置があればそれを、なければ（前の版の横の位置しか無いときも）自動で並べる
+  const layout = readLayout(layoutJson);
+  applyKinds(m, layout);
   const owner = new Map<string, FrameModel>();
   m.stages.forEach((s, i) => { const g = groupOf[i]; if (g) owner.set(s.id, frameByGroup.get(g)!); });
   arrange(m, owner, m.stages);
-  if (layoutJson) applyLayout(m, layoutJson);
+  if (layout.down) {
+    applyPlaces(m, layout.down);
+    // 枠に入っているかと、枠の中の左右は位置で決まる。外で pipe.toml が書き換わって位置と食い違うときは、pipe.toml のほうに合わせて並べ直す
+    const swapped = m.frames.some((f) => membersOf(m, f).some((s, i, all) => i > 0 && all[i - 1]!.x > s.x));
+    if (swapped || m.stages.some((s) => frameOf(m, s) !== (owner.get(s.id) ?? null))) arrange(m, owner, m.stages);
+  }
   return m;
 }
 
-function applyLayout(m: PipeModel, layoutJson: string): void {
-  let layout: Layout;
+function readLayout(layoutJson: string | null): Layout {
+  if (!layoutJson) return {};
   try {
-    layout = JSON.parse(layoutJson) as Layout;
+    const v: unknown = JSON.parse(layoutJson);
+    return typeof v === 'object' && v !== null ? (v as Layout) : {};
   } catch {
-    return; // 位置が読めなければ、自動で並べたままにする
+    return {}; // 読めなければ、自動で並べる
   }
+}
+
+function applyKinds(m: PipeModel, layout: Layout): void {
   for (const s of m.stages) {
-    const l = layout.stages?.[s.name];
-    if (!l) continue;
-    if (typeof l.x === 'number' && typeof l.y === 'number') { s.x = l.x; s.y = l.y; }
-    if (typeof l.kind === 'string' && (BLOCK_KINDS as readonly string[]).includes(l.kind)) s.kind = l.kind as BlockKind;
+    const kind = layout.stages?.[s.name]?.kind;
+    if (typeof kind === 'string' && (BLOCK_KINDS as readonly string[]).includes(kind)) s.kind = kind as BlockKind;
+  }
+}
+
+function applyPlaces(m: PipeModel, p: Places): void {
+  for (const s of m.stages) {
+    const l = p.stages?.[s.name];
+    if (l && typeof l.x === 'number' && typeof l.y === 'number') { s.x = l.x; s.y = l.y; }
   }
   for (const f of m.frames) {
-    const l = layout.frames?.[f.name];
+    const l = p.frames?.[f.name];
     if (l && [l.x, l.y, l.w, l.h].every((v) => typeof v === 'number')) Object.assign(f, { x: l.x, y: l.y, w: l.w, h: l.h });
   }
-  if (layout.start && typeof layout.start.x === 'number') m.start = { x: layout.start.x, y: layout.start.y };
-  if (layout.end && typeof layout.end.x === 'number') m.end = { x: layout.end.x, y: layout.end.y };
+  if (p.start && typeof p.start.x === 'number') m.start = { x: p.start.x, y: p.start.y };
+  if (p.end && typeof p.end.x === 'number') m.end = { x: p.end.x, y: p.end.y };
 }
 
-// ---- 自動で並べる ------------------------------------------------------------
+// ---- 自動で並べる：上から下へ。分岐の先は右の列へ ---------------------------------------
 
-const X0 = 200, COL = 310, LANE = 250, MID = 112;
+/** 段どうしの縦の間。プラグ・コンセントと、ケーブルが横へ曲がる分。人の確認の札が付くケーブルは長く、「終わり」の上は何本も集まるので広く */
+const ROW_GAP = 62, REVIEW_GAP = 90, END_GAP = 76;
+/** 列の間。差し戻しのケーブルが 4 本まで通る */
+const COL_GAP = 90;
+/** 並列の枠の中の余白と、中の段どうしの間 */
+export const FRAME_PAD = { top: 28, side: 20, bottom: 22, gap: 20 };
+/** 「始まり」の上の縁と、いちばん左の列の中心 */
+const TOP = 20, CENTER = 260;
 
-function arrange(m: PipeModel, owner: Map<string, FrameModel>, ord: StageModel[]): PipeModel {
-  const col = new Map<string, number>();
-  let c = 0;
-  let last: FrameModel | undefined;
+/** 並べる単位：枠の外の段か、並列の枠 */
+interface Row { id: string; w: number; h: number; stages: StageModel[]; frame: FrameModel | null }
+
+/** ord の順に並べる。owner は段 → 入れる枠（位置からは決めない） */
+export function arrange(m: PipeModel, owner: Map<string, FrameModel>, ord: readonly StageModel[]): PipeModel {
+  const rows: Row[] = [], rowOf = new Map<string, Row>();
   for (const s of ord) {
-    const f = owner.get(s.id);
-    if (f && f === last) { col.set(s.id, c - 1); continue; }
-    col.set(s.id, c++);
-    last = f;
+    const f = owner.get(s.id) ?? null, found = f ? rowOf.get(f.id) : undefined;
+    const row = found ?? { id: f ? f.id : s.id, ...blockSize(s.kind), stages: [], frame: f };
+    if (!found) { rows.push(row); rowOf.set(row.id, row); }
+    rowOf.set(s.id, row);
+    row.stages.push(s);
   }
-  const firstOf = (id: string): string | undefined => {
-    const f = m.frames.find((x) => x.id === id);
-    return f ? ord.find((s) => owner.get(s.id) === f)?.id : id;
-  };
-  const lane = new Map<string, number>();
-  ord.forEach((s, i) => {
-    if (!lane.has(s.id)) lane.set(s.id, i ? lane.get(ord[i - 1]!.id) ?? 0 : 0);
-    s.routes.forEach((r, k) => {
-      const t = firstOf(r.to);
-      if (t && t !== END && !lane.has(t)) lane.set(t, (lane.get(s.id) ?? 0) + k);
-    });
+  for (const r of rows) {
+    if (!r.frame) continue;
+    const zs = r.stages.map((s) => blockSize(s.kind));
+    r.w = zs.reduce((n, z) => n + z.w, 0) + FRAME_PAD.gap * (zs.length - 1) + FRAME_PAD.side * 2;
+    r.h = Math.max(...zs.map((z) => z.h)) + FRAME_PAD.top + FRAME_PAD.bottom;
+  }
+  /** 出るつなぎの先（分岐は書いた順。k が列のずれ） */
+  const outs = (r: Row): string[] => (r.frame ? [r.frame.next] : r.stages[0]!.routes.length ? r.stages[0]!.routes.map((x) => x.to) : [r.stages[0]!.next]).filter((x): x is string => !!x);
+
+  // 列：分岐の 1 本目は同じ列、2 本目からは右へ 1 つずつ。どこからも来ない段は、前の段と同じ列
+  const col = new Map<Row, number>();
+  rows.forEach((r, i) => {
+    if (!col.has(r)) col.set(r, i ? col.get(rows[i - 1]!)! : 0);
+    outs(r).forEach((id, k) => { const t = rowOf.get(id); if (t && t !== r && !col.has(t)) col.set(t, col.get(r)! + k); });
   });
-  const stack = new Map<string, number>();
-  for (const s of ord) {
-    const f = owner.get(s.id), x = X0 + (col.get(s.id) ?? 0) * COL, ln = lane.get(s.id) ?? 0;
-    if (f) {
-      const j = stack.get(f.id) ?? 0;
-      stack.set(f.id, j + 1);
-      s.x = x + 30;
-      s.y = 60 + ln * LANE + 40 + j * 116;
-    } else {
-      s.x = x;
-      s.y = 60 + ln * LANE + MID - blockSize(s.kind).h / 2;
+  const widths: number[] = [];
+  for (const [r, c] of col) widths[c] = Math.max(widths[c] ?? 0, r.w);
+  const centers: number[] = [];
+  for (let c = 0; c < widths.length; c++) centers[c] = c === 0 ? CENTER : centers[c - 1]! + (widths[c - 1] ?? 0) / 2 + COL_GAP + (widths[c] ?? 0) / 2;
+
+  // 行：来る段（と、同じ列の前の段）のすぐ下
+  const gapUnder = (r: Row): number => (!r.frame && r.stages[0]!.review ? REVIEW_GAP : ROW_GAP);
+  const top = new Map<Row, number>(), floor = new Map<number, number>();
+  const startBottom = TOP + TERMINAL_SIZE.h;
+  let lowest = startBottom;
+  for (const r of rows) {
+    const c = col.get(r)!;
+    const from = rows.filter((x) => top.has(x) && outs(x).some((id) => rowOf.get(id) === r)).map((x) => top.get(x)! + x.h + gapUnder(x));
+    const y = Math.max(startBottom + ROW_GAP, floor.get(c) ?? 0, ...from);
+    top.set(r, y);
+    floor.set(c, y + r.h + gapUnder(r));
+    lowest = Math.max(lowest, y + r.h);
+    const x = centers[c]! - r.w / 2;
+    if (!r.frame) Object.assign(r.stages[0]!, { x, y });
+    else {
+      Object.assign(r.frame, { x, y, w: r.w, h: r.h });
+      let left = x + FRAME_PAD.side;
+      for (const s of r.stages) { s.x = left; s.y = y + FRAME_PAD.top; left += blockSize(s.kind).w + FRAME_PAD.gap; }
     }
   }
-  for (const f of m.frames) {
-    const ms = ord.filter((s) => owner.get(s.id) === f);
-    if (!ms.length) continue;
-    f.x = Math.min(...ms.map((s) => s.x)) - 30;
-    f.y = Math.min(...ms.map((s) => s.y)) - 30;
-    f.w = Math.max(...ms.map((s) => blockSize(s.kind).w)) + 60;
-    f.h = Math.max(...ms.map((s) => s.y + blockSize(s.kind).h)) + 30 - f.y;
-  }
-  m.start = { x: 20, y: 60 + MID - TERMINAL_SIZE.h / 2 };
-  m.end = { x: X0 + c * COL, y: 60 + MID - TERMINAL_SIZE.h / 2 };
+  m.start = { x: CENTER - TERMINAL_SIZE.w / 2, y: TOP };
+  m.end = { x: CENTER - TERMINAL_SIZE.w / 2, y: lowest + END_GAP };
+  m.flow = 'down';
   return m;
 }
 
-/** 今の並び（左から右・枠）のまま、ブロックを並べ直す */
+/** 今の順番と枠のまま、ブロックを並べ直す */
 export function autoLayout(m: PipeModel): PipeModel {
-  const ord = orderStages(m);
-  const owner = new Map<string, FrameModel>();
-  ord.forEach((s) => { const f = frameOf(m, s); if (f) owner.set(s.id, f); });
+  const ord = orderStages(m), owner = new Map<string, FrameModel>();
+  for (const s of ord) { const f = frameOf(m, s); if (f) owner.set(s.id, f); }
   return arrange(m, owner, ord);
 }
 
@@ -478,10 +530,13 @@ export function toToml(m: PipeModel): string {
 }
 
 export function toLayout(m: PipeModel): string {
-  const layout: Layout = { stages: {}, frames: {}, start: m.start, end: m.end };
-  for (const s of orderStages(m)) layout.stages![s.name] = { x: s.x, y: s.y, kind: s.kind };
-  for (const f of m.frames) layout.frames![f.name] = { x: f.x, y: f.y, w: f.w, h: f.h };
-  return JSON.stringify(layout, null, 2) + '\n';
+  const kinds: Record<string, { kind: BlockKind }> = {}, places: Required<Places> = { stages: {}, frames: {}, start: m.start, end: m.end };
+  for (const s of orderStages(m)) {
+    kinds[s.name] = { kind: s.kind };
+    places.stages[s.name] = { x: s.x, y: s.y };
+  }
+  for (const f of m.frames) places.frames[f.name] = { x: f.x, y: f.y, w: f.w, h: f.h };
+  return JSON.stringify({ stages: kinds, down: places } satisfies Layout, null, 2) + '\n';
 }
 
 /** パイプのフォルダに書くファイル（相対パス → 中身）。README は含めない（無いときだけ app が作る） */
@@ -558,8 +613,18 @@ function stageTools(s: StageModel): string[] {
   return tools;
 }
 
+/** 段が、並びの中で離れている並列の枠（pipe.toml の同じ group が続いていないもの） */
+function splitFrames(m: PipeModel): FrameModel[] {
+  return m.frames.filter((f) => {
+    const at = m.stages.flatMap((s, i) => (frameOf(m, s) === f ? [i] : []));
+    return at.length > 0 && at[at.length - 1]! - at[0]! >= at.length;
+  });
+}
+
 export function validatePipe(m: PipeModel): { errors: string[] } {
-  const ord = orderStages(m), errors: string[] = [], names = new Set<string>(), outs = new Set<string>();
+  // 離れた枠があるときは、まとめずに pipe.toml の並びのまま検査する（まとめると、書いていないつなぎの誤りまで出るため）
+  const split = splitFrames(m), ord = split.length ? m.stages : orderStages(m);
+  const errors = split.map((f) => `並列の枠「${f.name}」の段は続けて並べてください`), names = new Set<string>(), outs = new Set<string>();
   const pos = (id: string | null): number => ord.findIndex((s) => s.id === id);
   const firstOf = (id: string): string | null => {
     const f = m.frames.find((x) => x.id === id);
@@ -593,14 +658,14 @@ export function validatePipe(m: PipeModel): { errors: string[] } {
     if (s.check.on && !(s.check.maxRetries >= 0)) errors.push(at + 'check の max_retries は 0 以上の整数で書いてください');
     if (s.onFail && s.onFail !== s.id) {
       const j = pos(s.onFail);
-      if (j < 0 || j > i) errors.push(at + '差し戻しの先は、並びで自分より前の段にしてください（左に置く）');
+      if (j < 0 || j > i) errors.push(at + '差し戻しの先は、番号が自分より前の段にしてください');
       if (f) errors.push(at + '並列の枠の中の段は、自分だけをやり直せます（差し戻しの先を外してください）');
     }
     s.mcp.forEach((x) => { if (!MCP_RE.test(x)) errors.push(at + `MCP の道具「${x}」は mcp__<サーバー>__<ツール> の形で書いてください`); });
     if (s.web === 'domains') s.domains.forEach((d) => { if (!DOMAIN_RE.test(d)) errors.push(at + `ドメイン「${d}」は名前だけで書いてください（例: docs.python.org）`); });
     if (f) {
       if (s.review) errors.push(at + '並列の枠の中では、人の確認は取れません');
-      if (s.routes.length || s.next) errors.push(at + '並列の枠の中の段からはつなげません。枠の右のプラグを差してください');
+      if (s.routes.length || s.next) errors.push(at + '並列の枠の中の段からはつなげません。枠の下のプラグを差してください');
     } else {
       const keys = new Set<string>();
       s.routes.forEach((r) => {
@@ -616,7 +681,7 @@ export function validatePipe(m: PipeModel): { errors: string[] } {
       });
       if (!s.routes.length && !s.next && ord[i + 1]) errors.push(at + 'つなぎがありません（ここで終わるなら「終わり」へ差してください）');
     }
-    if (s.kind === 'branch' && !s.routes.length) errors.push(at + '仕分けのブロックに、分岐がありません（右のプラグを行き先に差してください）');
+    if (s.kind === 'branch' && !s.routes.length) errors.push(at + '仕分けのブロックに、分岐がありません（下のプラグを行き先に差してください）');
     // Agent SDK の設定（pipe_in/pipe/definition.py の _check_sdk と同じ決まり）
     if (s.permissionMode && !PERMISSION_MODES.includes(s.permissionMode)) errors.push(at + `permission_mode「${s.permissionMode}」は使えません（${PERMISSION_MODES.join(' / ')} のどれか）`);
     if (s.thinking !== null && !(s.thinking >= 1)) errors.push(at + 'max_thinking_tokens は 1 以上の整数で書いてください');
@@ -645,7 +710,7 @@ export function validatePipe(m: PipeModel): { errors: string[] } {
     const last = ord.indexOf(ms[ms.length - 1]!), after = ord[last + 1];
     const to = targetName(m, fr.next);
     if (!fr.next && after) errors.push(`並列の枠「${fr.name}」のあとにつなぎがありません`);
-    else if (fr.next && to !== (after ? after.name : END)) errors.push(`並列の枠「${fr.name}」からは、並びで次にある段へしか進めません（行き先を枠のすぐ右に置いてください）`);
+    else if (fr.next && to !== (after ? after.name : END)) errors.push(`並列の枠「${fr.name}」からは、番号ですぐ次の段へしか進めません`);
   }
   return { errors };
 }

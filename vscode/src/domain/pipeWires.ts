@@ -1,7 +1,7 @@
-// ケーブルの通り道：段や枠をよけ、同じ通路を通るケーブルは高さをずらす。
-// 差し込む側は、相手のブロックの縁から 16px 手前（コンセントの面）で止める。入ってくる本数だけコンセントを縦に並べる。
-// 差し戻しは、段の下か上の、ほかの段に当たらない方を回る。純粋な関数だけ。
-import { END, TERMINAL_SIZE, blockSize, frameOf, orderStages } from './pipeModel.ts';
+// ケーブルの通り道：上から下へ（D0109）。段や枠をよけ、ほかのケーブルと同じ所を通らないようにずらす。
+// 次の段と分岐は、相手のブロックの上の縁から 16px 手前（コンセントの面）に真上から入る。入ってくる本数だけコンセントを横に並べる。
+// 差し戻しは、右の側面から出て、戻す先の右の側面に入る。右がふさがっているときは左を通る。純粋な関数だけ。
+import { END, TERMINAL_SIZE, blockShape, blockSize, frameOf, orderStages } from './pipeModel.ts';
 import type { PipeModel, Point, Rect } from './pipeModel.ts';
 
 export type WireKind = 'start' | 'next' | 'route' | 'return';
@@ -29,7 +29,7 @@ export function blockRect(m: PipeModel, id: string): Rect {
   return { x: s.x, y: s.y, w: z.w, h: z.h };
 }
 
-type Edge = Omit<Wire, 'points'> & { k?: number; oo?: number; io?: number };
+type Edge = Omit<Wire, 'points'>;
 
 function edges(m: PipeModel): Edge[] {
   const E: Edge[] = [];
@@ -38,10 +38,10 @@ function edges(m: PipeModel): Edge[] {
   for (const s of m.stages) {
     const inFrame = frameOf(m, s) !== null;
     if (!inFrame) {
-      if (s.routes.length) s.routes.forEach((r, k) => E.push({ kind: 'route', from: s.id, to: r.to, label: r.key, k, owner: s.id }));
+      if (s.routes.length) s.routes.forEach((r) => E.push({ kind: 'route', from: s.id, to: r.to, label: r.key, owner: s.id }));
       else if (s.next) E.push({ kind: 'next', from: s.id, to: s.next, owner: s.id });
     }
-    // 自分をやり直す判定は、差し替える先が無いのでケーブルにしない（カードの札で示す。D0005）
+    // 自分をやり直す判定は、差し替える先が無いのでケーブルにしない（カードの種類のとなりに書く。D0109）
     if (s.check.on && s.onFail && s.onFail !== s.id) E.push({ kind: 'return', from: s.id, to: s.onFail, owner: s.id });
   }
   for (const f of m.frames) if (f.next) E.push({ kind: 'next', from: f.id, to: f.next, owner: f.id });
@@ -61,30 +61,46 @@ function hitsRect(a: Point, b: Point, r: Rect): boolean {
 }
 const clear = (pts: Point[], obs: Rect[]): boolean => pts.every((p, i) => i === 0 || obs.every((r) => !hitsRect(pts[i - 1]!, p, r)));
 
-interface Track { side: string; y: number; lo: number; hi: number }
-/** 空いている通路の高さを探す（take なら、その高さを使うことにして覚える） */
-function findTrack(tracks: Track[], side: string, x0: number, x1: number, base: number, dir: number, take: boolean): number {
-  const lo = Math.min(x0, x1), hi = Math.max(x0, x1);
-  for (let t = 0; t < 40; t++) {
-    const y = base + dir * t * 12;
-    // 近い高さ（10px 未満）で横の範囲が重なれば、同じ通路とみなして次の高さへ
-    if (!tracks.some((k) => k.side === side && Math.abs(k.y - y) < 10 && k.hi > lo - 6 && k.lo < hi + 6)) {
-      if (take) tracks.push({ side, y, lo, hi });
-      return y;
-    }
-  }
-  return base;
-}
-const takeTrack = (tracks: Track[], side: string, x0: number, x1: number, base: number, dir: number): number =>
-  findTrack(tracks, side, x0, x1, base, dir, true);
+/** ブロックのまわりの、ケーブルを通さない幅 */
+const MARGIN = 8;
+/** となりのケーブルとの間。これより近い所を同じ向きに走ると、重なって見える */
+const LANE = 10;
+/** コンセントの面から、手前で曲がる所まで（プラグの長さと、角の丸みの分） */
+const TURN = 28;
 
 /** ケーブルがよけるもの：枠の外の段・枠・始まり・終わり（つなぐ両端とその枠は除く） */
-function obstacles(m: PipeModel, except: Set<string>): Rect[] {
+function obstacles(m: PipeModel, except: ReadonlySet<string>): Rect[] {
   const list: Rect[] = [];
   for (const s of m.stages) if (!except.has(s.id) && !frameOf(m, s)) list.push(blockRect(m, s.id));
   for (const f of m.frames) if (!except.has(f.id)) list.push(blockRect(m, f.id));
   for (const t of ['start', END]) if (!except.has(t)) list.push(blockRect(m, t));
-  return list.map((r) => inflate(r, 12));
+  return list.map((r) => inflate(r, MARGIN));
+}
+
+/** 縦か横の区間が、四角の内側を通るか */
+const crosses = (a: Point, b: Point, r: Rect): boolean =>
+  Math.max(a.x, b.x) > r.x && Math.min(a.x, b.x) < r.x + r.w && Math.max(a.y, b.y) > r.y && Math.min(a.y, b.y) < r.y + r.h;
+
+/** もう置いたケーブルの区間（縦か横） */
+type Segment = readonly [Point, Point];
+/** 区間 p が、置いてある区間 q と同じ所を通るか（向きが同じで、間が LANE より狭く、6px より長く並ぶ） */
+function sharesLane([a, b]: Segment, [c, d]: Segment): boolean {
+  const over = (u: 'x' | 'y'): number => Math.min(Math.max(a[u], b[u]), Math.max(c[u], d[u])) - Math.max(Math.min(a[u], b[u]), Math.min(c[u], d[u]));
+  if (a.x === b.x && c.x === d.x) return Math.abs(a.x - c.x) < LANE && over('y') > 6;
+  if (a.y === b.y && c.y === d.y) return Math.abs(a.y - c.y) < LANE && over('x') > 6;
+  return false;
+}
+
+/** 同じ点と、まっすぐ続く点をまとめる */
+function tidy(pts: readonly Point[]): Point[] {
+  const out: Point[] = [];
+  for (const p of pts) {
+    const a = out[out.length - 1], b = out[out.length - 2];
+    if (a && a.x === p.x && a.y === p.y) continue;
+    if (a && b && ((b.x === a.x && a.x === p.x) || (b.y === a.y && a.y === p.y))) out.pop();
+    out.push(p);
+  }
+  return out;
 }
 
 /**
@@ -150,77 +166,118 @@ function detour(a: Point, b: Point, obs: Rect[]): Point[] | null {
   return null;
 }
 
-function routeReturn(m: PipeModel, e: Edge, p1: Point, p2: Point, tracks: Track[]): Point[] {
-  const ra = blockRect(m, e.from), rb = blockRect(m, e.to);
-  const lo = Math.min(p1.x, p2.x), hi = Math.max(p1.x, p2.x);
-  const all = [...m.stages.map((s) => blockRect(m, s.id)), ...m.frames.map((f) => blockRect(m, f.id))].filter((r) => r.x + r.w > lo && r.x < hi);
-  // 段（枠の中の段も）に当たらない方を回る
-  const others = m.stages.filter((s) => s.id !== e.from && s.id !== e.to).map((s) => inflate(blockRect(m, s.id), 8))
-    .concat([inflate(blockRect(m, END), 8), inflate(blockRect(m, 'start'), 8)]);
-  // 上と下の通路は、前へ進むケーブルと同じ高さの割り当てを使う（差し戻しと重ならないように）
-  const yb = takeTrack(tracks, 'down', lo, hi, Math.max(p1.y, rb.y + rb.h, ...all.map((r) => r.y + r.h)) + 30, 1);
-  const below = [p1, { x: p1.x, y: yb }, { x: p2.x, y: yb }, { x: p2.x, y: rb.y + rb.h + 16 }];
-  if (clear(below, others)) return below;
-  const t1 = { x: p1.x, y: ra.y }, t2 = { x: p2.x, y: rb.y - 16 };
-  const ya = takeTrack(tracks, 'up', lo, hi, Math.min(t1.y, rb.y, ...all.map((r) => r.y)) - 30, -1);
-  const above = [t1, { x: t1.x, y: ya }, { x: t2.x, y: ya }, t2];
-  if (clear(above, others)) return above;
-  // どちらも当たるときは、段をよけて道を探す。出口は段の下か上、入口は戻す先の下か上のコンセント。いちばん短い道にする
-  const walls = [...others, inflate(ra, 8), inflate(rb, 8)];
-  const exits: [Point, Point][] = [[p1, { x: p1.x, y: ra.y + ra.h + 14 }], [t1, { x: p1.x, y: ra.y - 14 }]];
-  const entries: [Point, Point][] = [[{ x: p2.x, y: rb.y + rb.h + 30 }, { x: p2.x, y: rb.y + rb.h + 16 }], [{ x: p2.x, y: rb.y - 30 }, t2]];
-  const length = (pts: Point[]): number => pts.reduce((n, q, i) => (i ? n + Math.abs(q.x - pts[i - 1]!.x) + Math.abs(q.y - pts[i - 1]!.y) + 60 : 0), 0);
-  let best: Point[] | null = null;
-  for (const [from, out] of exits) {
-    for (const [tip, end] of entries) {
-      const path = detour(out, tip, walls);
-      if (path && (!best || length([from, ...path, end]) < length(best))) best = [from, ...path, end];
-    }
+/** 通り道を選ぶときに見るもの：よける四角、つなぐ両端の四角、もう置いたケーブル */
+interface Field { walls: Rect[]; from: Rect; to: Rect; used: readonly Segment[] }
+
+const pathSegments = (pts: readonly Point[]): Segment[] => pts.slice(1).map((p, i) => [pts[i]!, p] as const);
+
+/** 通れるか：ほかの物に当たらず、両端のブロックの中も横切らない（出る区間だけは、自分のブロックの縁から始まるので見ない） */
+function passable(pts: readonly Point[], f: Field): boolean {
+  const own = inflate(f.from, MARGIN), goal = inflate(f.to, MARGIN);
+  return pathSegments(pts).every(([a, b], i) => !f.walls.some((r) => crosses(a, b, r)) && !(i > 0 && crosses(a, b, own)) && !crosses(a, b, goal));
+}
+const vacant = (pts: readonly Point[], f: Field): boolean => !pathSegments(pts).some((s) => f.used.some((u) => sharesLane(s, u)));
+
+/** 候補を順に見て、通れて、ほかのケーブルとも重ならない最初の道。無ければ、重なってもよいので通れる最初の道。どれも通れなければ null */
+function firstPath(candidates: Iterable<Point[]>, f: Field): Point[] | null {
+  let shared: Point[] | null = null;
+  for (const c of candidates) {
+    const pts = tidy(c);
+    if (!passable(pts, f)) continue;
+    if (vacant(pts, f)) return pts;
+    shared ??= pts;
   }
-  return best ?? below;
+  return shared;
 }
 
-function routeForward(m: PipeModel, e: Edge, p1: Point, p2: Point, tracks: Track[]): Point[] {
-  const except = new Set([e.from, e.to]);
-  const src = m.stages.find((s) => s.id === e.from);
-  const srcFrame = src ? frameOf(m, src) : null;
-  if (srcFrame) except.add(srcFrame.id);
-  const obs = obstacles(m, except);
-  const dy = Math.abs(p2.y - p1.y);
-  // 段のあいだに隙間があれば、路線図のように斜めに曲がってまっすぐつなぐ
-  if (p2.x - p1.x > 40) {
-    const xb = p2.x - 22, xa = xb - dy;
-    if (xa >= p1.x + 14) {
-      const pts = dy < 1 ? [p1, p2] : [p1, { x: xa, y: p1.y }, { x: xb, y: p2.y }, p2];
-      if (clear(pts, obs)) return pts;
+/** ケーブルが出る所。分岐は、ひし形の下・右・左の角 */
+type Exit = 'down' | 'right' | 'left';
+
+/** 縦の通路の候補：物のすぐ左か右を、寄り道の短い順に。それぞれ外へ 4 本ぶんまで */
+function columns(p1: Point, p2: Point, f: Field, exit: Exit): number[] {
+  const edges = [...f.walls, inflate(f.from, MARGIN), inflate(f.to, MARGIN)];
+  const far = (x: number): number => Math.abs(x - p1.x) + Math.abs(x - p2.x);
+  const xs: number[] = [];
+  for (const r of edges) for (let k = 0; k < 4; k++) xs.push(r.x - 8 - k * LANE, r.x + r.w + 8 + k * LANE);
+  const allowed = exit === 'down' ? xs : xs.filter((x) => (exit === 'right' ? x >= p1.x + 16 : x <= p1.x - 16));
+  return [...new Set(allowed)].sort((a, b) => far(a) - far(b));
+}
+
+/** 次の段・分岐：縦と横だけでつなぐ。まっすぐ → 相手のすぐ上で 1 回だけ横へ → 縦の通路を通って回る、の順に試す */
+function* forwardPaths(p1: Point, p2: Point, f: Field, exit: Exit): Generator<Point[]> {
+  const above = [0, 1, 2, 3, 4].map((k) => p2.y - TURN - k * LANE);
+  if (exit === 'down') {
+    if (p1.x === p2.x && p2.y > p1.y) yield [p1, p2];
+    for (const y of above) if (y >= p1.y + 6) yield [p1, { x: p1.x, y }, { x: p2.x, y }, p2];
+  } else if (p2.y > p1.y + TURN && (exit === 'right' ? p2.x >= p1.x + 16 : p2.x <= p1.x - 16)) yield [p1, { x: p2.x, y: p1.y }, p2];
+  for (const x of columns(p1, p2, f, exit)) {
+    for (const y of above) {
+      if (exit !== 'down') yield [p1, { x, y: p1.y }, { x, y }, { x: p2.x, y }, p2];
+      else for (const out of [18, 28, 38]) yield [p1, { x: p1.x, y: p1.y + out }, { x, y: p1.y + out }, { x, y }, { x: p2.x, y }, p2];
     }
   }
-  // 通路：範囲にある物の上か下を通る
-  const lo = Math.min(p1.x, p2.x), hi = Math.max(p1.x, p2.x);
-  const inRange = obs.filter((r) => r.x + r.w > lo && r.x < hi);
-  const top = Math.min(p1.y, p2.y, ...inRange.map((r) => r.y)) - 16;
-  const bot = Math.max(p1.y, p2.y, ...inRange.map((r) => r.y + r.h)) + 16;
-  const preferUp = Math.abs(p1.y - top) + Math.abs(p2.y - top) <= Math.abs(p1.y - bot) + Math.abs(p2.y - bot);
-  const a = p1.x + 16, b = p2.x - 18;
-  // 通路へは斜めに降りる（路線図らしく）。斜めの区間がほかの段に当たるなら、まっすぐ降りる。だめなら反対側の通路
-  const shapes = (yc: number): Point[][] => {
-    const d1 = Math.abs(p1.y - yc), d2 = Math.abs(p2.y - yc);
-    const square = [p1, { x: a, y: p1.y }, { x: a, y: yc }, { x: b, y: yc }, { x: b, y: p2.y }, p2];
-    return b - a > d1 + d2 + 10 ? [[p1, { x: a, y: p1.y }, { x: a + d1, y: yc }, { x: b - d2, y: yc }, { x: b, y: p2.y }, p2], square] : [square];
-  };
-  let fallback: Point[] | null = null;
-  for (const up of preferUp ? [true, false] : [false, true]) {
-    const side = up ? 'up' : 'down', base = up ? top : bot, dir = up ? -1 : 1;
-    const yc = findTrack(tracks, side, lo, hi, base, dir, false);
-    const found = shapes(yc).find((pts) => clear(pts, obs));
-    if (found) { takeTrack(tracks, side, lo, hi, base, dir); return found; }
-    fallback ??= shapes(yc).pop()!;
+}
+
+function routeForward(p1: Point, p2: Point, f: Field, exit: Exit): Point[] {
+  const found = firstPath(forwardPaths(p1, p2, f, exit), f);
+  if (found) return found;
+  // どの形も当たるときは、段をよけて道を探す。それでも無ければ（ブロックが重なっているときなど）、相手のすぐ上で横へ曲がる
+  const out = exit === 'down' ? { x: p1.x, y: p1.y + 14 } : { x: p1.x + (exit === 'right' ? 14 : -14), y: p1.y };
+  const near = { x: p2.x, y: p2.y - 14 };
+  const path = detour(out, near, [...f.walls, inflate(f.from, MARGIN), inflate(f.to, MARGIN)]);
+  if (path) return tidy([p1, ...path, p2]);
+  const y = p2.y - TURN;
+  return tidy(exit === 'down' ? [p1, { x: p1.x, y }, { x: p2.x, y }, p2] : [p1, out, { x: out.x, y }, { x: p2.x, y }, p2]);
+}
+
+/** 差し戻し：側面から出て、外側の縦の通路を通り、戻す先の同じ側の側面に入る */
+function* returnPaths(p1: Point, p2: Point, f: Field, side: 1 | -1, from: number, to: number): Generator<Point[]> {
+  const base = side > 0 ? Math.max(f.from.x + f.from.w, f.to.x + f.to.w) : -Math.min(f.from.x, f.to.x);
+  for (let k = from; k < to; k++) {
+    const x = side * (base + 16 + TURN + k * LANE);
+    yield [p1, { x, y: p1.y }, { x, y: p2.y }, p2];
   }
-  // どの形も段に当たるときは、段をよけて道を探す（出口は右へ、入口は左から）
-  const path = detour({ x: a, y: p1.y }, { x: b, y: p2.y }, obs);
-  if (path) return [p1, ...path, p2];
-  takeTrack(tracks, preferUp ? 'up' : 'down', lo, hi, preferUp ? top : bot, preferUp ? -1 : 1);
-  return fallback!;
+}
+
+/** 右の近く → 左の近く → 右の遠く → 左の遠く、の順に空いている通路を探す。ends は側面ごとの、出る点と入る点 */
+function routeReturn(ends: (side: 1 | -1) => [Point, Point], f: Field): Point[] {
+  for (const [from, to] of [[0, 16], [16, 80]] as const) {
+    for (const side of [1, -1] as const) {
+      const found = firstPath(returnPaths(...ends(side), f, side, from, to), f);
+      if (found) return found;
+    }
+  }
+  const walls = [...f.walls, inflate(f.from, MARGIN), inflate(f.to, MARGIN)];
+  for (const side of [1, -1] as const) {
+    const [p1, p2] = ends(side);
+    const path = detour({ x: p1.x + side * 14, y: p1.y }, { x: p2.x + side * 14, y: p2.y }, walls);
+    if (path) return tidy([p1, ...path, p2]);
+  }
+  const [p1, p2] = ends(1);
+  return returnPaths(p1, p2, f, 1, 0, 1).next().value as Point[];
+}
+
+const isBranch = (m: PipeModel, id: string): boolean => m.stages.some((s) => s.id === id && blockShape(s.kind) === 'diamond');
+
+/** ブロックの側面の、高さ y での x。ひし形は、角へ向かって斜めに狭くなる */
+function sideAt(m: PipeModel, id: string, y: number, side: 1 | -1): number {
+  const r = blockRect(m, id), half = r.w / 2;
+  const reach = isBranch(m, id) ? half * (1 - Math.min(1, Math.abs(y - (r.y + r.h / 2)) / (r.h / 2))) : half;
+  return r.x + half + side * reach;
+}
+
+/** 分岐のケーブルごとの、出る角。真下に見える行き先が 1 本だけ下から、ほかは右か左の角から */
+function exitsOf(m: PipeModel, from: string, list: readonly Edge[]): Map<Edge, Exit> {
+  const r = blockRect(m, from), cx = r.x + r.w / 2, bottom = r.y + r.h;
+  const at = (e: Edge): Rect => blockRect(m, e.to);
+  const mid = (e: Edge): number => at(e).x + at(e).w / 2;
+  const open = (e: Edge): boolean => {
+    if (at(e).y < bottom || Math.abs(mid(e) - cx) > r.w / 2) return false;
+    const walls = obstacles(m, new Set([from, e.to])), y = at(e).y - 16 - TURN;
+    return !walls.some((w) => crosses({ x: cx, y: bottom }, { x: cx, y }, w) || crosses({ x: cx, y }, { x: mid(e), y }, w));
+  };
+  const straight = [...list].filter(open).sort((a, b) => Math.abs(mid(a) - cx) - Math.abs(mid(b) - cx))[0];
+  return new Map(list.map((e) => [e, e === straight ? 'down' : mid(e) > cx ? 'right' : 'left']));
 }
 
 /**
@@ -229,33 +286,67 @@ function routeForward(m: PipeModel, e: Edge, p1: Point, p2: Point, tracks: Track
  */
 export function layoutWires(model: PipeModel, o: { ignore?: string } = {}): Wire[] {
   const m = o.ignore ? { ...model, stages: model.stages.filter((s) => s.id !== o.ignore) } : model;
-  const E = edges(m), tracks: Track[] = [];
-  const midY = (id: string): number => { const r = blockRect(m, id); return r.y + r.h / 2; };
-  const outs = new Map<string, Edge[]>(), ins = new Map<string, Edge[]>();
-  for (const e of E) {
-    if (e.kind === 'return') continue;
-    outs.set(e.from, [...(outs.get(e.from) ?? []), e]);
-    ins.set(e.to, [...(ins.get(e.to) ?? []), e]);
-  }
-  for (const list of outs.values()) {
-    const gap = list.some((e) => e.kind === 'route') ? 22 : 12; // 分岐は名札が載るので広く
-    list.sort((a, b) => midY(a.to) - midY(b.to)).forEach((e, i) => { e.oo = (i - (list.length - 1) / 2) * gap; });
-  }
-  // 入ってくる本数だけ、電源タップのようにコンセントを縦に並べる
-  for (const list of ins.values()) list.sort((a, b) => midY(a.from) - midY(b.from)).forEach((e, i) => { e.io = (i - (list.length - 1) / 2) * 26; });
-  const span = (e: Edge): number => Math.abs(blockRect(m, e.to).x - blockRect(m, e.from).x);
-  // 短いケーブルから先に通路を取る（長いケーブルが外側を回る）。差し戻しは最後
-  return [...E].sort((a, b) => Number(a.kind === 'return') - Number(b.kind === 'return') || span(a) - span(b)).map((e) => {
-    const ra = blockRect(m, e.from), rb = blockRect(m, e.to);
-    let points: Point[];
-    if (e.kind === 'return') {
-      points = routeReturn(m, e, { x: ra.x + ra.w / 2, y: ra.y + ra.h }, { x: rb.x + rb.w / 2, y: rb.y + rb.h + 16 }, tracks);
-    } else {
-      points = routeForward(m, e, { x: ra.x + ra.w, y: midY(e.from) + (e.oo ?? 0) }, { x: rb.x - 16, y: midY(e.to) + (e.io ?? 0) }, tracks);
+  const E = edges(m), forward = E.filter((e) => e.kind !== 'return'), back = E.filter((e) => e.kind === 'return');
+  /** 差し戻しがつながる四角：枠の中の段は、その枠 */
+  const outer = (id: string): string => { const s = m.stages.find((x) => x.id === id); return (s && frameOf(m, s)?.id) ?? id; };
+  const by = (list: readonly Edge[], key: (e: Edge) => string): Map<string, Edge[]> => {
+    const g = new Map<string, Edge[]>();
+    for (const e of list) g.set(key(e), [...(g.get(key(e)) ?? []), e]);
+    return g;
+  };
+
+  // 出る所：ふつうは下の縁の真ん中。分岐は角（同じ角から何本も出るときは、行き先が遠いものほど上から出す）
+  const exit = new Map<Edge, Exit>(), p1 = new Map<Edge, Point>(), routed = new Set<string>();
+  for (const [from, list] of by(forward, (e) => e.from)) {
+    const r = blockRect(m, from), cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+    const stage = m.stages.find((s) => s.id === from);
+    if (!list.some((e) => e.kind === 'route')) {
+      const bottom = r.y + r.h - (stage && blockShape(stage.kind) === 'document' ? 12 : 0); // 書類の形は、下の縁が波で浅い
+      for (const e of list) { exit.set(e, 'down'); p1.set(e, { x: cx, y: bottom }); }
+      continue;
     }
-    const { oo: _oo, io: _io, k: _k, ...wire } = e;
-    return { ...wire, points };
-  });
+    const chosen = exitsOf(m, from, list);
+    for (const [e, x] of chosen) { exit.set(e, x); if (x === 'down') p1.set(e, { x: cx, y: r.y + r.h }); }
+    for (const [name, side] of [['right', 1], ['left', -1]] as const) {
+      const same = list.filter((e) => chosen.get(e) === name);
+      const reach = (e: Edge): number => { const b = blockRect(m, e.to); return e.to === END ? Infinity : Math.abs(b.x + b.w / 2 - cx) + (name === 'left' ? b.y : 0); };
+      if (same.length) routed.add(`${from}:${side}`);
+      same.sort((a, b) => reach(b) - reach(a)).forEach((e, i) => { const y = cy + (i - (same.length - 1) / 2) * 22; p1.set(e, { x: sideAt(m, from, y, side), y }); });
+    }
+  }
+
+  // 入る所：上の縁の 16px 手前。何本も入るときは、電源タップのようにコンセントを横に 26px ずつ並べる。真上から来る 1 本は真ん中に置く
+  const p2 = new Map<Edge, Point>();
+  for (const [to, list] of by(forward, (e) => e.to)) {
+    const r = blockRect(m, to), cx = r.x + r.w / 2, n = list.length;
+    const from = (e: Edge): number => p1.get(e)!.x;
+    const sorted = [...list].sort((a, b) => from(a) - from(b)), plumb = sorted.findIndex((e) => from(e) === cx);
+    const gap = n > 1 ? Math.min(26, (r.w - 28) / (n - 1)) : 0, room = (r.w - 28) / 2;
+    const first = Math.max(-room, Math.min(room - (n - 1) * gap, plumb >= 0 && exit.get(sorted[plumb]!) === 'down' ? -plumb * gap : (-(n - 1) * gap) / 2));
+    sorted.forEach((e, i) => p2.set(e, { x: cx + first + i * gap, y: r.y - 16 }));
+  }
+  /** 差し戻しの、側面での高さ。1 つの側面に何本も集まるときと、分岐の角から出るケーブルがあるときは、縦にずらす */
+  const slots = new Map<string, Edge[]>();
+  for (const e of back) for (const id of [outer(e.from), outer(e.to)]) slots.set(id, [...(slots.get(id) ?? []), e]);
+  const slotY = (id: string, e: Edge, side: 1 | -1): number => {
+    const r = blockRect(m, id), list = slots.get(id) ?? [e], i = list.indexOf(e);
+    return r.y + r.h / 2 + (routed.has(`${id}:${side}`) ? -26 * (i + 1) : (i - (list.length - 1) / 2) * 26);
+  };
+
+  const used: Segment[] = [], points = new Map<Edge, Point[]>();
+  const place = (e: Edge, pts: Point[]): void => { points.set(e, pts); used.push(...pathSegments(pts)); };
+  const field = (from: string, to: string): Field => ({ walls: obstacles(m, new Set([from, to])), from: blockRect(m, from), to: blockRect(m, to), used });
+  // 短いケーブルから先に通り道を取る（長いケーブルが外側を回る）。差し戻しは最後
+  const span = (e: Edge): number => { const a = blockRect(m, e.from), b = blockRect(m, e.to); return Math.abs(a.x + a.w / 2 - b.x - b.w / 2) + Math.abs(a.y - b.y); };
+  for (const e of [...forward].sort((a, b) => span(a) - span(b))) place(e, routeForward(p1.get(e)!, p2.get(e)!, field(e.from, e.to), exit.get(e)!));
+  for (const e of [...back].sort((a, b) => span(a) - span(b))) {
+    const from = outer(e.from), to = outer(e.to);
+    place(e, routeReturn((side) => {
+      const y1 = slotY(from, e, side), y2 = slotY(to, e, side);
+      return [{ x: sideAt(m, from, y1, side), y: y1 }, { x: sideAt(m, to, y2, side) + side * 16, y: y2 }];
+    }, field(from, to)));
+  }
+  return [...forward, ...back].map((e) => ({ ...e, points: points.get(e)! }));
 }
 
 /** 線を角の丸い SVG の path にする */
@@ -291,15 +382,15 @@ export function nearestWire(wires: readonly Wire[], p: Point, tol: number): numb
 // ---- コンセントの外形と、ケーブルの曲線（D0007） ----
 
 export interface Box { x: number; y: number; w: number; h: number }
-/** コンセントの外形（差し込む点を原点に、ケーブルが入ってくる向きを +x にとる。ブロックの左の縁の 16px 手前から） */
+/** コンセントの外形（差し込む点を原点に、ケーブルが入ってくる向きを +x にとる。ブロックの縁の 16px 手前から） */
 export const SOCKET_BOX: Box = { x: -1, y: -12, w: 15, h: 24 };
 
-/** まだ何も差さっていないコンセント（枠の外の段・枠・終わりの、左 16px・縦の中央）。wires は差さっているケーブル */
+/** まだ何も差さっていないコンセント（枠の外の段・枠・終わりの、上 16px・横の中央）。wires は差さっているケーブル */
 export function emptySockets(m: PipeModel, wires: readonly Wire[]): { id: string; x: number; y: number }[] {
   const filled = new Set(wires.filter((w) => w.kind !== 'return').map((w) => w.to));
   return [...m.stages.filter((s) => !frameOf(m, s)).map((s) => s.id), ...m.frames.map((f) => f.id), END]
     .filter((id) => !filled.has(id))
-    .map((id) => { const r = blockRect(m, id); return { id, x: r.x - 16, y: r.y + r.h / 2 }; });
+    .map((id) => { const r = blockRect(m, id); return { id, x: r.x + r.w / 2, y: r.y - 16 }; });
 }
 
 /** path に書く数（小数 2 桁まで。-0 は 0） */

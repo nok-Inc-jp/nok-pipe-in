@@ -9,6 +9,7 @@ import {
   KIND_LABEL,
   TERMINAL_SIZE,
   autoLayout,
+  blockShape,
   blockSize,
   frameOf,
   freeSpot,
@@ -19,17 +20,20 @@ import {
   promptFileText,
   validatePipe,
 } from '../domain/pipeModel.ts';
-import type { BlockKind, FrameModel, PipeModel, Point, StageModel } from '../domain/pipeModel.ts';
+import type { BlockKind, FrameModel, PipeModel, Point, ShapeName, StageModel } from '../domain/pipeModel.ts';
+import { settleOrder } from '../domain/pipeOrder.ts';
+import { boundsOf, fitView, openView, reveal } from '../domain/pipeView.ts';
 import { blockRect, cablePath, emptySockets, layoutWires, nearestWire, smoothPath } from '../domain/pipeWires.ts';
 import { dropTarget as blockAt } from '../domain/pipeDrop.ts';
 import { restRope, ropeSettled, stepRope } from '../domain/cableRope.ts';
 import type { Rope } from '../domain/cableRope.ts';
 import type { Wire } from '../domain/pipeWires.ts';
-import { insertBetween, replug, unplug } from '../domain/pipeLinks.ts';
-import { copyItems, deleteItems, isLoose, itemsInRect, pasteClip, pasteOffset, putInFrame, setAccess, takeOutOfFrame, unplugAll } from '../domain/pipeEdit.ts';
+import { insertBetween, plugIn, replug, unplug } from '../domain/pipeLinks.ts';
+import { copyItems, deleteItems, isLoose, itemsInRect, pasteClip, pasteOffset, putInFrame, setAccess, setKind, takeOutOfFrame, unplugAll } from '../domain/pipeEdit.ts';
 import type { Clip } from '../domain/pipeEdit.ts';
 import { setCheck } from '../domain/pipeCheck.ts';
-import { checkBoxHtml, checkChipHtml } from '../view/checkHtml.ts';
+import { REVIEW_LABEL, blockCardHtml, reviewMark } from '../view/blockCard.ts';
+import { checkBoxHtml } from '../view/checkHtml.ts';
 import { estimateCost } from '../domain/costEstimate.ts';
 import { costEstimateHtml } from '../view/costEstimateHtml.ts';
 import { isAbsolutePath, MAX_TEXT_LENGTH, previewRunCommand } from '../domain/runCommand.ts';
@@ -52,17 +56,13 @@ const vscode = acquireVsCodeApi();
 
 // ---- 形とアイコン ----------------------------------------------------------------
 
-type ShapeName = 'process' | 'predefined' | 'document' | 'subroutine' | 'chamfer' | 'hexagon' | 'diamond' | 'parallelogram' | 'terminal';
-const SHAPE_OF: Record<BlockKind, ShapeName> = {
-  research: 'process', agent: 'predefined', docs: 'document', tests: 'subroutine', code: 'chamfer', verify: 'hexagon', branch: 'diamond', outside: 'parallelogram',
-};
 const KIND_HINT: Record<BlockKind, string> = {
   research: '読んでまとめる', agent: 'サブエージェントを使う', docs: '文書や図を書く', tests: 'テストを書く', code: '製品コードを書く',
   verify: '判定して戻す', branch: '行き先を選ぶ', outside: 'Web・MCP を使う',
 };
 const INSET: Record<ShapeName, [number, number, number, number]> = {
-  process: [8, 12, 8, 14], predefined: [9, 16, 9, 18], document: [8, 12, 22, 14], subroutine: [8, 20, 8, 22], chamfer: [8, 16, 8, 18],
-  hexagon: [8, 26, 8, 28], diamond: [26, 40, 26, 40], parallelogram: [8, 26, 8, 30], terminal: [6, 14, 6, 14],
+  process: [8, 8, 8, 14], predefined: [8, 14, 8, 16], document: [6, 8, 20, 14], subroutine: [8, 16, 8, 20], chamfer: [8, 12, 8, 16],
+  hexagon: [8, 14, 8, 24], diamond: [25, 38, 25, 38], parallelogram: [8, 14, 8, 28], terminal: [4, 14, 4, 14],
 };
 function shapePath(shape: ShapeName, w: number, h: number): { outer: string; inner?: string } {
   switch (shape) {
@@ -248,45 +248,24 @@ function selectOne(sel: Selection): void {
 
 // ---- 路線図 ------------------------------------------------------------------
 
-function chips(s: StageModel): string {
-  const c = [`<span class="chip">${s.access}</span>`];
-  if (s.review) c.push('<span class="chip">人の確認</span>');
-  const judge = checkChipHtml(model(), s);
-  if (judge) c.push(judge);
-  if (s.routes.length) c.push(`<span class="chip rt">分岐${s.routes.length}</span>`);
-  if (s.web !== 'off') c.push('<span class="chip warn">web</span>');
-  if (s.bash) c.push('<span class="chip warn">bash</span>');
-  const sdk: string[] = [];
-  if (s.permissionMode) sdk.push(s.permissionMode === 'plan' ? 'plan' : 'edits');
-  if (s.thinking) sdk.push('think');
-  if (s.agents.length) sdk.push(`agents ${s.agents.length}`);
-  if (s.mcpServers.length || s.mcp.length) sdk.push('mcp');
-  if (s.fallbackModel) sdk.push('fallback');
-  if (s.addDirs.length) sdk.push('dirs');
-  if (s.systemAppend.trim()) sdk.push('rules');
-  return c.join('') + sdk.map((t) => `<span class="chip sdk">${t}</span>`).join('');
-}
+/** 段か枠から、もう次へ進むケーブルが出ているか。出ていれば、新しく引くプラグは右へよける */
+const isWired = (id: string): boolean => { const s = stageById(id); return s ? s.next !== null || s.routes.length > 0 : (frameById(id)?.next ?? null) !== null; };
 
 function stageHtml(s: StageModel, n: number): string {
-  const m = model(), shape = SHAPE_OF[s.kind], z = blockSize(s.kind);
-  const inFrame = frameOf(m, s) !== null;
-  const cls = [shape, isPicked(s.id) ? 'sel' : '', inFrame ? 'in-frame' : '', !inFrame && !s.next && !s.routes.length ? 'free' : ''].join(' ');
-  return `<div class="node ${cls}" data-id="${esc(s.id)}" tabindex="0" role="button" aria-label="${esc(s.label)}（${KIND_LABEL[s.kind]}）">
+  const m = model(), shape = blockShape(s.kind), z = blockSize(s.kind);
+  const inFrame = frameOf(m, s) !== null, wired = isWired(s.id);
+  const cls = [shape, isPicked(s.id) ? 'sel' : '', inFrame ? 'in-frame' : '', wired ? 'wired' : inFrame ? '' : 'free'].join(' ');
+  return `<div class="node ${cls}" data-id="${esc(s.id)}" tabindex="0" role="button" aria-label="${n} 番 ${esc(s.label)}（${KIND_LABEL[s.kind]}）">
     ${shapeSvg(shape, z.w, z.h)}
-    <div class="body">
-      <span class="ico k-${s.kind}">${ICON[s.kind]}</span>
-      <div class="head"><span class="no">${String(n).padStart(2, '0')}</span><span class="nm">${esc(s.name)}</span></div>
-      <span class="lb">${esc(s.label)}</span>
-      <div class="chips">${chips(s)}</div>
-    </div>
+    ${blockCardHtml(m, s, n, ICON[s.kind])}
     ${inFrame ? '' : `<span class="port" data-port="${esc(s.id)}" title="引っぱって、ほかのブロックのコンセントに差す">${PLUG}</span>`}</div>`;
 }
 
 function termHtml(id: 'start' | 'end'): string {
-  const m = model(), { w, h } = TERMINAL_SIZE;
-  const sub = id === 'start' ? (m.input === 'none' ? '依頼メモなし' : '00_input.md') : 'end';
-  return `<div class="node term" data-id="${id}">${shapeSvg('terminal', w, h)}
-    <div class="body"><span class="lb">${id === 'start' ? '始まり' : '終わり'}</span><span class="nm">${sub}</span></div></div>`;
+  const { w, h } = TERMINAL_SIZE;
+  const title = id === 'end' ? 'パイプの終わり' : model().input === 'none' ? '依頼メモなしで始まります' : '依頼メモ（00_input.md）を渡して始まります';
+  return `<div class="node term" data-id="${id}" title="${title}">${shapeSvg('terminal', w, h)}
+    <div class="body"><span class="lb">${id === 'start' ? '始まり' : '終わり'}</span></div></div>`;
 }
 
 function renderWorld(): void {
@@ -294,19 +273,26 @@ function renderWorld(): void {
   let html = '';
   for (const f of m.frames) {
     const sel = isPicked(f.id) ? ' sel' : '';
-    html += `<div class="frame${sel}${f.next ? '' : ' free'}" data-id="${esc(f.id)}">
+    html += `<div class="frame${sel}${f.next ? ' wired' : ' free'}" data-id="${esc(f.id)}">
       <span class="ftab" data-drag="frame">並列 · ${esc(f.name)}</span><span class="resize" data-drag="resize" aria-label="大きさを変える"></span>
       <span class="port" data-port="${esc(f.id)}" title="引っぱって、枠のあとの段のコンセントに差す">${PLUG}</span></div>`;
   }
   m.stages.forEach((s) => { html += stageHtml(s, ord.indexOf(s) + 1); });
   html += termHtml('start') + termHtml('end');
   html += '<svg class="wires" id="wires" width="1" height="1"></svg>';
+  // 手に持っているケーブルは、ブロックより上の層（中は drawRope が描く）
+  html += '<svg class="wires hand" width="1" height="1"><g class="in-hand" id="in-hand"></g></svg>';
   $('world').innerHTML = html;
   place();
   drawWires();
   applyView();
 }
 
+/** 枠の中の段なら、その枠の id（次の段のケーブルは、枠のコンセントに差さる） */
+function outerId(id: string): string {
+  const s = stageById(id);
+  return (s && frameOf(model(), s)?.id) ?? id;
+}
 /** 位置・大きさ・中の余白は、描いたあとに CSSOM で入れる（パネルの CSP は HTML に書いたインラインの style 属性を捨てるため） */
 function place(): void {
   const m = model(), px = (v: number): string => `${v}px`;
@@ -314,8 +300,8 @@ function place(): void {
     const id = el.dataset.id!, r = blockRect(m, id);
     Object.assign(el.style, { left: px(r.x), top: px(r.y), width: px(r.w), height: px(r.h) });
     const s = stageById(id), body = el.querySelector<HTMLElement>(':scope > .body');
-    if (s && body) {
-      const [t, rt, b, l] = INSET[SHAPE_OF[s.kind]];
+    if (body) {
+      const [t, rt, b, l] = INSET[s ? blockShape(s.kind) : 'terminal'];
       Object.assign(body.style, { top: px(t), right: px(rt), bottom: px(b), left: px(l) });
     }
   });
@@ -330,6 +316,19 @@ function backOff(pts: Point[], d: number): Point[] {
   const len = Math.hypot(b.x - a.x, b.y - a.y);
   if (len > d) { b.x -= ((b.x - a.x) * d) / len; b.y -= ((b.y - a.y) * d) / len; }
   return out;
+}
+/** 札の幅（12px の字。漢字とかなは 12px、英数字は 7px と見なす） */
+const tagWidth = (text: string): number => [...text].reduce((n, c) => n + (c.charCodeAt(0) < 0x80 ? 7 : 12), 16);
+/** ケーブルの上に重ねる札。(x, y) は真ん中 */
+const tagSvg = (cls: string, x: number, y: number, text: string): string => {
+  const w = tagWidth(text);
+  return `<g class="tag ${cls}" transform="translate(${x - w / 2} ${y - 10})"><rect width="${w}" height="20" rx="10"/><text x="${w / 2}" y="14.5" text-anchor="middle">${esc(text)}</text></g>`;
+};
+/** 分岐の名札：横へ出るケーブルはその線の上、真下へ出るケーブルは線の右 */
+function routeTag(w: Wire): string {
+  const text = w.label ?? '', a = w.points[0]!, b = w.points[1]!, half = tagWidth(text) / 2;
+  if (Math.abs(b.y - a.y) < Math.abs(b.x - a.x)) return tagSvg('route', a.x + Math.sign(b.x - a.x) * (half + 12), a.y, text);
+  return tagSvg('route', a.x + half + 10, a.y + 14, text);
 }
 const wireKey = (w: Wire): string => `${w.kind}:${w.from}:${w.to}:${w.label ?? ''}`;
 let wires: Wire[] = [];
@@ -355,18 +354,17 @@ function drawWires(): void {
     }
     const end = w.points[w.points.length - 1]!, ang = angleOf(w.points);
     sockets += socketSvg(end.x, end.y, ang, true);
-    const snapped = st.snapped !== null && st.snapped.from === (w.owner ?? w.from) && st.snapped.to === w.to;
+    const snapped = st.snapped !== null && st.snapped.from === (w.owner ?? w.from) && (st.snapped.to === w.to || outerId(st.snapped.to) === w.to);
     plugs += plugSvg(end.x, end.y, ang, w.kind, 'in', { grab: w.kind === 'start' ? undefined : i, snap: snapped });
-    if (w.kind === 'route' && w.label) {
-      const p = w.points[0]!, wd = w.label.length * 7 + 10;
-      tags += `<g class="tag" transform="translate(${p.x + 12} ${p.y - 8})"><rect width="${wd}" height="16" rx="3"/><text x="5" y="11.5">${esc(w.label)}</text></g>`;
-    }
+    if (w.kind === 'route' && w.label) tags += routeTag(w);
+    const mark = reviewMark(m, w);
+    if (mark) tags += tagSvg('review', mark.x, mark.y, REVIEW_LABEL);
   });
   // まだ何も差さっていないコンセントも出しておく（どこに差せばいいかがわかるように）
-  for (const e of emptySockets(m, wires.filter((w) => wireKey(w) !== st.lifted))) sockets += socketSvg(e.x, e.y, 0, false);
+  for (const e of emptySockets(m, wires.filter((w) => wireKey(w) !== st.lifted))) sockets += socketSvg(e.x, e.y, 90, false);
   // ケーブルの当たり判定（透明）の上にプラグを置いて、近くを通るケーブルがあってもプラグを掴めるようにする。
-  // プラグのあとにコンセントを描いて、差さったプラグの刃をコンセントの中に隠す。手に持っているケーブルはいちばん上（中は drawRope が描く）
-  svg.innerHTML = cables + hits + plugs + sockets + tags + '<g class="in-hand" id="in-hand"></g>';
+  // プラグのあとにコンセントを描いて、差さったプラグの刃をコンセントの中に隠す
+  svg.innerHTML = cables + hits + plugs + sockets + tags;
   drawRope();
 }
 
@@ -498,7 +496,7 @@ function blockPane(): string {
   if (st.sel.type === 'edge') return '<p class="note">ケーブルを選んでいます。抜くときは Delete キーか、下のボタンを押してください。</p><button type="button" class="btn" id="del-sel">このケーブルを抜く</button>';
   const s = current();
   if (!s) return pipePane();
-  const ord = orderStages(m), i = ord.indexOf(s), f = frameOf(m, s), shape = SHAPE_OF[s.kind], z = blockSize(s.kind);
+  const ord = orderStages(m), i = ord.indexOf(s), f = frameOf(m, s), shape = blockShape(s.kind), z = blockSize(s.kind);
   const prev = ord.slice(0, i).filter((x) => !f || frameOf(m, x) !== f);
   const mini = shapePath(shape, z.w, z.h);
   return `
@@ -526,7 +524,7 @@ function blockPane(): string {
         <label class="field">成果物<input id="b-output" class="mono" value="${esc(s.output)}"></label>
         ${f ? '' : `<label class="pill toggle${s.review ? ' on' : ''}"><input type="checkbox" id="b-review"${s.review ? ' checked' : ''}>このあと人が確認</label>`}
       </div>
-      ${s.routes.length || s.kind === 'branch' ? `<div class="field">分岐の選択肢（choice）<div class="choices">${s.routes.map((r, j) => `<span class="choice"><input data-rkey="${j}" value="${esc(r.key)}" aria-label="選択肢の名前"><span>→ ${esc(r.to === END ? '終わり' : stageById(r.to)?.label ?? frameById(r.to)?.name ?? '')}</span><button type="button" data-rdel="${j}" aria-label="消す">×</button></span>`).join('') || '<span class="note">右のプラグを行き先に差すと、選択肢が増えます</span>'}</div></div>` : ''}
+      ${s.routes.length || s.kind === 'branch' ? `<div class="field">分岐の選択肢（choice）<div class="choices">${s.routes.map((r, j) => `<span class="choice"><input data-rkey="${j}" value="${esc(r.key)}" aria-label="選択肢の名前"><span>→ ${esc(r.to === END ? '終わり' : stageById(r.to)?.label ?? frameById(r.to)?.name ?? '')}</span><button type="button" data-rdel="${j}" aria-label="消す">×</button></span>`).join('') || '<span class="note">ブロックの下のプラグを行き先に差すと、選択肢が増えます</span>'}</div></div>` : ''}
     </div>
     ${checkBoxHtml(m, s)}
     ${s.access !== 'read' || s.web === 'domains' ? `<div class="box"><h3>書き込みと取得の範囲</h3>
@@ -624,7 +622,7 @@ $('pane').addEventListener('input', (ev) => {
     else switch (t.id) {
       case 'b-label': s.label = sv; break;
       case 'b-name': s.name = sv.trim(); break;
-      case 'b-kind': s.kind = sv as BlockKind; if (sv === 'verify') setCheck(s, true); full = true; break;
+      case 'b-kind': setKind(s, sv as BlockKind); if (sv === 'verify') setCheck(s, true); full = true; break;
       case 'b-prompt': s.prompt = sv; break;
       case 'b-model': s.model = sv; break;
       case 'b-access': setAccess(s, sv as StageModel['access']); full = true; break;
@@ -729,6 +727,15 @@ function tellGroups(before: Map<string, string>): void {
   }
   if (said.length) toast(said.join('／'));
 }
+/**
+ * 動かしたあと：枠に入った・出た段があるときと、枠の中で左右を入れ替えたときだけ、順番を決め直す。
+ * ほかは、どこへ動かしても順番（番号・pipe.toml の並び）は変わらない（D0109）。
+ */
+function settleMoved(before: Map<string, string>): void {
+  const m = model();
+  const swapped = m.frames.some((f) => membersOf(m, f).some((s, i, all) => i > 0 && all[i - 1]!.x > s.x));
+  if (swapped || [...groupsNow()].some(([id, name]) => before.get(id) !== name)) settleOrder(model(), { sortFrames: true });
+}
 
 /** 選んでいるものをまとめて動かす準備（枠を選んでいれば、中の段も一緒に動かす） */
 function manyAct(sx: number, sy: number): Act {
@@ -759,6 +766,13 @@ function dropInto(id: string): boolean {
   return r.changed;
 }
 
+/** 新しいケーブルの始点：下の縁の真ん中。もうケーブルが出ているときは、右へよけたプラグの所（STYLE の .wired .port と同じ幅） */
+function plugStart(id: string): Point {
+  const r = blockRect(model(), id), s = stageById(id), side = isWired(id) ? 70 : 0;
+  const slope = s && blockShape(s.kind) === 'diamond' ? (side / (r.w / 2)) * (r.h / 2) : 0;
+  return { x: r.x + r.w / 2 + side, y: r.y + r.h - slope };
+}
+
 area.addEventListener('pointerdown', (ev) => {
   if (!st.m || menuEl) return;
   // 中ボタンは、どこを押しても図を動かす
@@ -786,8 +800,7 @@ area.addEventListener('pointerdown', (ev) => {
     drawWires();
     startRope(act.a, w);
   } else if (port) {
-    const r = blockRect(m, port.dataset.port!);
-    act = { type: 'link', from: port.dataset.port!, a: { x: r.x + r.w, y: r.y + r.h / 2 } };
+    act = { type: 'link', from: port.dataset.port!, a: plugStart(port.dataset.port!) };
     startRope(act.a, w);
   } else if (hit) {
     selectOne({ type: 'edge', wire: wires[+hit.dataset.edge!]! });
@@ -857,7 +870,7 @@ area.addEventListener('pointermove', (ev) => {
     renderWorld();
   } else if (act.type === 'resize') {
     act.f.w = Math.max(240, snap(act.ow + w.x - act.sx));
-    act.f.h = Math.max(120, snap(act.oh + w.y - act.sy));
+    act.f.h = Math.max(110, snap(act.oh + w.y - act.sy));
     act.moved = true;
     renderWorld();
   } else if (act.type === 'box') {
@@ -913,15 +926,18 @@ area.addEventListener('pointerup', (ev) => {
   if (a.type === 'move' && a.moved) {
     const label = stageById(a.id)?.label ?? (a.id === END ? '終わり' : '始まり');
     if (a.loose && dropInto(a.id)) changed(`「${label}」を間に挟んだ`);
-    else changed(`「${label}」を動かした`);
+    else { settleMoved(a.before); changed(`「${label}」を動かした`); }
     render();
     tellGroups(a.before);
     return;
   }
-  if (a.type === 'many' && a.moved) { changed(`${st.picked.length} 個を動かした`); render(); tellGroups(a.before); return; }
+  if (a.type === 'many' && a.moved) { settleMoved(a.before); changed(`${st.picked.length} 個を動かした`); render(); tellGroups(a.before); return; }
   if ((a.type === 'frame' || a.type === 'resize') && a.moved) {
+    settleMoved(a.before);
     changed(a.type === 'frame' ? `並列の枠「${a.f.name}」を動かした` : `並列の枠「${a.f.name}」の大きさを変えた`);
+    render();
     tellGroups(a.before);
+    return;
   }
   renderPane();
 });
@@ -947,8 +963,8 @@ area.addEventListener('wheel', (ev) => {
   st.viewMoved = true;
   applyView();
 }, { passive: false });
-// 面の大きさが変わったら（読み込み直後にパネルの幅が決まったときも）、見る範囲を自分で動かしていなければ全体を見直す
-new ResizeObserver(() => { if (st.m && !st.viewMoved) fit(); }).observe(area);
+// 面の大きさが変わったら（読み込み直後にパネルの幅が決まったときも）、見る範囲を自分で動かしていなければ、開いたときの見せ方に直す
+new ResizeObserver(() => { if (st.m && !st.viewMoved) show(); }).observe(area);
 area.addEventListener('keydown', (ev) => {
   const node = (ev.target as HTMLElement).closest<HTMLElement>('.node');
   if (node && (ev.key === 'Enter' || ev.key === ' ') && !isTerm(node.dataset.id!)) {
@@ -970,45 +986,15 @@ function drawBox(a: Point, b: Point): void {
   Object.assign(el.style, { left: `${Math.min(a.x, b.x)}px`, top: `${Math.min(a.y, b.y)}px`, width: `${Math.abs(b.x - a.x)}px`, height: `${Math.abs(b.y - a.y)}px` });
 }
 
-/** プラグを差す：右のブロックなら次の段、仕分けなら分岐、左（前）のブロックなら差し戻し、自分ならやり直し。差さったら true */
+/**
+ * プラグを差して、新しくつなぐ。差さったら true。
+ * つなぎかた（下にある段なら次の段か分岐、上にある段なら差し戻し、自分ならやり直し）と、断る理由は domain の plugIn が決める（D0109）。
+ */
 function link(from: string, to: string): boolean {
-  const m = model();
-  if (!to || from === 'start') return false;
-  if (to === 'start') { toast('始まりには差せません（始まりからは、いちばん左の段へ自動でつながります）'); return false; }
-  const fromFrame = frameById(from);
-  const src = stageById(from);
-  if (src && frameOf(m, src)) { toast('並列の枠の中の段からはつなげません。枠の右のプラグを差してください'); return false; }
-  const ord = orderStages(m);
-  const pos = (id: string): number => ord.findIndex((s) => s.id === id);
-  const firstOf = (id: string): string | undefined => { const f = frameById(id); return f ? membersOf(m, f)[0]?.id : id; };
-  const pf = fromFrame ? Math.max(...membersOf(m, fromFrame).map((s) => pos(s.id))) : pos(from);
-  const pt = to === END ? Infinity : pos(firstOf(to) ?? '');
-  const nameTo = to === END ? '終わり' : stageById(to)?.label ?? frameById(to)?.name ?? to;
-  let said = '';
-  if (fromFrame) {
-    if (pt <= pf) { toast('並列の枠からは、右にある段へだけつなげます'); return false; }
-    fromFrame.next = to;
-    said = `並列の枠 → ${nameTo}`;
-  } else if (src) {
-    if (to === from) { src.check.on = true; src.onFail = null; said = `${src.label}：判定に通らなければ、自分をやり直します`; }
-    else if (pt <= pf) {
-      if (frameById(to)) { toast('差し戻しは、枠ではなく段へ差してください'); return false; }
-      src.check.on = true;
-      src.check.verdict = true;
-      src.onFail = to;
-      said = `${src.label}：判定に通らなければ「${nameTo}」へ戻します`;
-    } else if (src.routes.length || src.kind === 'branch') {
-      src.next = null;
-      if (src.routes.some((r) => r.to === to)) { toast('その行き先への分岐はもうあります'); return false; }
-      src.routes.push({ key: `choice${src.routes.length + 1}`, to });
-      said = `${src.label}：分岐を1本足しました。右で選択肢の名前を決めてください`;
-    } else {
-      src.next = to;
-      said = `${src.label} → ${nameTo}`;
-    }
-  } else return false;
-  toast(said);
-  changed(`ケーブルを差した（${said}）`);
+  const r = plugIn(model(), from, to);
+  if (r.message) toast(r.message);
+  if (!r.changed) return false;
+  changed(`ケーブルを差した（${r.message}）`);
   return true;
 }
 
@@ -1038,9 +1024,9 @@ function deleteSelection(ids = picks()): void {
 // ---- 棚：形のブロックをドラッグして置く（押すだけでも置ける） ----------------------
 
 function tileSvg(kind: BlockKind): string {
-  const shape = SHAPE_OF[kind], z = blockSize(kind), p = shapePath(shape, z.w, z.h);
-  const icon = `<g transform="translate(${z.w / 2 - 34} ${z.h / 2 - 34}) scale(2.8)">${ICON[kind].replace('<svg', '<svg width="24" height="24"')}</g>`;
-  return `<svg viewBox="-3 -3 ${z.w + 6} ${z.h + 6}" preserveAspectRatio="xMidYMid meet"><path class="sh thick" d="${p.outer}"/>${p.inner ? `<path class="sh hollow" d="${p.inner}"/>` : ''}${icon}</svg>`;
+  const w = 132, h = 90, p = shapePath(blockShape(kind), w, h);
+  const icon = `<g transform="translate(${w / 2 - 24} ${h / 2 - (kind === 'docs' ? 32 : 24)}) scale(2)">${ICON[kind].replace('<svg', '<svg width="24" height="24"')}</g>`;
+  return `<svg viewBox="-3 -3 ${w + 6} ${h + 6}"><path class="sh thick" d="${p.outer}"/>${p.inner ? `<path class="sh hollow" d="${p.inner}"/>` : ''}${icon}</svg>`;
 }
 const shelf = $('shelf');
 [...BLOCK_KINDS, 'frame' as const].forEach((k) => {
@@ -1051,7 +1037,7 @@ const shelf = $('shelf');
   t.dataset.kind = k;
   t.title = k === 'frame' ? '同時に流す' : KIND_HINT[k];
   t.innerHTML = k === 'frame'
-    ? '<svg viewBox="0 0 64 38"><rect class="par" x="3" y="3" width="58" height="32" rx="11" stroke-width="2.4"/><rect class="sh" x="12" y="10" width="40" height="7"/><rect class="sh" x="12" y="21" width="40" height="7"/></svg>並列の枠'
+    ? '<svg viewBox="0 0 48 33"><rect class="par" x="2" y="2" width="44" height="29" rx="9" stroke-width="2.4"/><rect class="sh" x="9" y="11" width="13" height="11"/><rect class="sh" x="26" y="11" width="13" height="11"/></svg>並列の枠'
     : `${tileSvg(k)}${KIND_LABEL[k]}`;
   shelf.appendChild(t);
 });
@@ -1061,13 +1047,14 @@ const shelf = $('shelf');
  */
 function addBlock(kind: BlockKind | 'frame', at: Point, exact: boolean): void {
   const m = model();
-  const size = kind === 'frame' ? { w: 280, h: 220 } : blockSize(kind);
+  const size = kind === 'frame' ? { w: 500, h: 120 } : blockSize(kind);
   const p = exact ? { x: snap(at.x - size.w / 2), y: snap(at.y - size.h / 2) } : freeSpot(m, size, at);
   if (kind === 'frame') {
     let n = m.frames.length + 1;
     while (m.frames.some((f) => f.name === `group${n}`)) n++;
     const f: FrameModel = { id: nid('f'), name: `group${n}`, x: p.x, y: p.y, w: size.w, h: size.h, next: null };
     m.frames.push(f);
+    settleOrder(m);
     selectOne({ type: 'frame', id: f.id });
     st.dropWire = null;
     toast('並列の枠を置きました。段をこの中に動かすと、同時に流れます');
@@ -1080,19 +1067,19 @@ function addBlock(kind: BlockKind | 'frame', at: Point, exact: boolean): void {
     s.x = p.x;
     s.y = p.y;
     m.stages.push(s);
+    settleOrder(m);
     selectOne({ type: 'stage', id: s.id });
     st.tab = 'block';
     if (dropInto(s.id)) changed(`「${s.label}」を間に挟んだ`);
     else {
-      toast(`「${s.label}」を置きました。右で頼むことを書き、右のプラグをほかのブロックに差してください`);
+      toast(`「${s.label}」を置きました。右の欄で頼むことを書き、下のプラグをほかのブロックに差してください`);
       changed(`「${s.label}」を置いた`);
     }
   }
   render();
-  // 空きを探して見えている範囲の外に置いたときは、全体を見直して置いたものが見えるようにする
-  const a = area.getBoundingClientRect(), v = st.view;
-  const sx = p.x * v.z + v.x, sy = p.y * v.z + v.y;
-  if (sx < 0 || sy < 0 || sx + size.w * v.z > a.width || sy + size.h * v.z > a.height) fit();
+  // 空きを探して見えている範囲の外に置いたときは、倍率を変えずに、置いたものが見える所まで動かす
+  const id = picks()[0];
+  if (id) { st.view = reveal(st.view, blockRect(m, id), areaSize()); applyView(); }
 }
 const inArea = (cx: number, cy: number): boolean => {
   const r = area.getBoundingClientRect();
@@ -1394,14 +1381,16 @@ document.addEventListener('keydown', (ev) => {
 
 // ---- 上の帯 ---------------------------------------------------------------
 
-function fit(): void {
+const areaSize = (): { w: number; h: number } => { const a = area.getBoundingClientRect(); return { w: a.width, h: a.height }; };
+/** 開いたとき・並べ直したときの見せ方：読める大きさで入るなら全体、入らないなら 100% で「始まり」から（D0109） */
+function show(): void {
   const m = model();
-  const rs = [...m.stages.map((s) => blockRect(m, s.id)), ...m.frames.map((f) => blockRect(m, f.id)), blockRect(m, END), blockRect(m, 'start')];
-  const x0 = Math.min(...rs.map((r) => r.x)) - 30, y0 = Math.min(...rs.map((r) => r.y)) - 40;
-  const x1 = Math.max(...rs.map((r) => r.x + r.w)) + 30, y1 = Math.max(...rs.map((r) => r.y + r.h)) + 90;
-  const a = area.getBoundingClientRect();
-  const z = Math.min(1.2, Math.max(0.3, Math.min(a.width / (x1 - x0), a.height / (y1 - y0))));
-  st.view = { z, x: (a.width - (x1 - x0) * z) / 2 - x0 * z, y: (a.height - (y1 - y0) * z) / 2 - y0 * z };
+  st.view = openView(boundsOf(m, wires), blockRect(m, 'start'), areaSize());
+  applyView();
+}
+/** 全体を見る：入るまで縮める */
+function fit(): void {
+  st.view = fitView(boundsOf(model(), wires), areaSize());
   applyView();
 }
 function zoomBy(f: number): void {
@@ -1417,8 +1406,9 @@ function arrange(): void {
   autoLayout(model());
   changed('自動で並べた');
   render();
-  fit();
-  toast('並びの順に、左から右へ並べ直しました');
+  st.viewMoved = false;
+  show();
+  toast('番号の順に、上から下へ並べ直しました');
 }
 function save(): void {
   if (!st.m) return;
@@ -1428,7 +1418,7 @@ function save(): void {
 }
 $('zoom-in').addEventListener('click', () => zoomBy(1.2));
 $('zoom-out').addEventListener('click', () => zoomBy(1 / 1.2));
-$('fit').addEventListener('click', () => { if (st.m) { st.viewMoved = false; fit(); } });
+$('fit').addEventListener('click', () => { if (st.m) { st.viewMoved = true; fit(); } });
 $('arrange').addEventListener('click', arrange);
 $('save').addEventListener('click', save);
 
@@ -1474,8 +1464,8 @@ window.addEventListener('message', (ev: MessageEvent) => {
     $('pipe-path').textContent = `pipes/${st.folder}/`;
     syncDirty();
     render();
-    requestAnimationFrame(fit);
-    toast(msg.dirty ? '保存していない下書きを開きました。保存を押すとファイルに書きます' : 'ブロックの右のプラグを引っぱって、ほかのブロックの左のコンセントに差します');
+    requestAnimationFrame(show);
+    toast(msg.dirty ? '保存していない下書きを開きました。保存を押すとファイルに書きます' : 'ブロックの下のプラグを引っぱって、ほかのブロックの上のコンセントに差すと、つながります。右クリックでメニューが出ます');
   } else if (msg.type === 'saved') {
     savedSnap = savingSnap;
     hideExtBanner(); // 保存したら食い違いは終わり
@@ -1496,7 +1486,7 @@ window.addEventListener('message', (ev: MessageEvent) => {
     selectOne({ type: 'pipe' });
     changed(`保存した版（${v ? when(v.savedAt) : msg.id}${v?.draft ? '・下書き' : v?.external ? '・外で書き換わる前' : ''}）を読み込んだ`);
     render();
-    fit();
+    show();
     toast('保存した版を読み込みました。保存を押すまでファイルは書きません（Ctrl+Z で読み込む前に戻せます）');
   } else if (msg.type === 'externalReloaded' && msg.model && st.m) {
     // 外で書き換わった形に入れ替える。取り消しの履歴は新しく始め、位置（viewMoved）は触らない
