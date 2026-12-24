@@ -28,7 +28,7 @@ import { withTempDir } from './test/tempDir.ts';
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const THEME_NAMES: Theme[] = ['light', 'dark'];
 
-// tests/test_rules.py の LOCAL_INFO と同じ4つの書き方（ユーザー名の入ったパス・メールアドレス）
+// pipe_in/dev/spec_copy.py の LOCAL_INFO のうち、同じ4つの書き方（ユーザー名の入ったパス・メールアドレス）
 const LOCAL_INFO: RegExp[] = [
   /[A-Za-z]:[\\/]+Users[\\/]+[A-Za-z0-9_.-]/,
   /(?<![A-Za-z0-9_.-])\/Users\/[A-Za-z0-9_.-]/,

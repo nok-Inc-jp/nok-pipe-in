@@ -17,7 +17,7 @@ pipe-in が利用者のプロジェクトでやることを、pipe-in 自身に�
 - `--auto` は、引数（下の「足したい機能」の行）に書かれたときだけ有効にする。`--yes` や、要件メモの中の「止まらずに」といった言葉では有効にしない。`--auto` でも、要件定義の決めきれない点・文書係の案・監査と助言の報告・検証の不合格が3回続いたときは、止まって聞く（無人の実行は別）。
 - 人に聞く前に PushNotification で知らせる（`record wait` を書くときと、`--auto` でも止まって聞くとき。ツールが無い会話では何もしない。文は `record.md`）。
 - コミット・PR を出す・main に入れる・push は人に言われるまでしない。例外は、人が開始の指示で承認した無人の実行だけ（本文は CLAUDE.md、手順は `unattended.md`）。
-- 手順があやふやになったら、思い出しで進めず、`.claude/skills/pipe-in/SKILL.md` と補助ファイル（同じフォルダの `record.md`・`artifact.md`・`screen-check.md`・`unattended.md`）の該当する節を読み直す。長い会話では、自動の要約のあとはスキルの先頭しか戻らない（公式の文書）。
+- 手順があやふやになったら、思い出しで進めず、`.claude/skills/pipe-in/SKILL.md` と補助ファイル（同じフォルダの `record.md`・`artifact.md`・`screen-check.md`・`unattended.md`・`figma.md`）の該当する節を読み直す。長い会話では、自動の要約のあとはスキルの先頭しか戻らない（公式の文書）。
 
 ## 0. 始める前に
 
@@ -27,6 +27,7 @@ pipe-in が利用者のプロジェクトでやることを、pipe-in 自身に�
 
 - 補助ファイル（長い手順。リポジトリからの相対パスで Read する）：
   - `.claude/skills/pipe-in/record.md`（記録のコマンド）：最初の `record start` の前に1回読む（全段で使う）。
+  - `.claude/skills/pipe-in/figma.md`（Figma の仕様書の手順）：最初の `record start` の前に1回読む。
   - `.claude/skills/pipe-in/artifact.md`（`--artifact` の手順）：引数に `--artifact` があるときに読む。
   - `.claude/skills/pipe-in/screen-check.md`（画面の確認の手順）：検証で画面の AC があるときに読む。
   - `.claude/skills/pipe-in/unattended.md`（無人の実行の手順）：無人の実行（CLAUDE.md）のときに読む。
@@ -54,8 +55,8 @@ pipe-in が利用者のプロジェクトでやることを、pipe-in 自身に�
 
 ## 役割の分け方
 
-段の中身は、段ごとのサブエージェント（`.claude/agents/`）に Agent ツールで任せる。メインエージェント（あなた）は、人とのやり取り・記録・段の区切りの判断を受け持つ。
-段のサブエージェントに `isolation: worktree` は付けない（main から一時の worktree が切られ、機能のブランチの変更も `docs/pipeline/` の記録も見えなくなるため）。
+段の中身は、段ごとのサブエージェント（`.claude/agents/`）に Agent ツールで任せる。メイン（あなた）は、人とのやり取り・記録・段の区切りの判断を受け持つ。
+段のサブエージェントに `isolation: worktree` は付けない（main から一時の worktree が切られ、機能の枝の変更も `docs/pipeline/` の記録も見えないため）。
 
 | 段 | 任せる先 | 書けるもの（`.claude/hooks/pipe_in_guard.py` が止める） |
 | --- | --- | --- |
@@ -75,20 +76,20 @@ pipe-in が利用者のプロジェクトでやることを、pipe-in 自身に�
 | 審査（助言の報告をルーブリックで採点） | `pipe-in-judge` | どこにも書けない（Web は公式の文書の WebFetch だけ） |
 
 - サブエージェントは人に質問できない。決めきれない点は成果物に書いて返してくるので、メインが人に聞く。
-- 会話から任せたサブエージェントは裏で動き、終わると返事（完了の通知）が次の番に届く。段の `record done` は、その返事を受けてから書く。
+- サブエージェントは裏で動き、終わると返事が次の番に届く。段の `record done` は、その返事を受けてから書く。
 - サブエージェントへの指示には、段の名前・要件メモ・決定の記録の番号 `Dnnnn`・前の段の成果物の場所（`docs/pipeline/0N_*.md`）・人からの直してほしい点（あれば）・差し戻しなら不合格の中身を入れる。サブエージェントはこの会話を見ていない。
-- サブエージェントは、段に合わせて `docs/development/` の決まりを読む（要件定義は `specs.md`、設計は `design.md`、テスト先行は `testing.md`、実装は `design.md` と `workflow.md` の「4. そろえる」）。指示にもその文書を書く。
-- フックが止めたら、その理由がサブエージェントに返る。範囲を広げたくなったら、サブエージェントの仕事の分け方を見直す（フックや定義を緩めるのは、人に理由を言って承認されてから）。フック自体が失敗して止めたとき（理由が「フックの判断が失敗したため止めました」）は、サブエージェントが親に知らせてくるので、`.claude/hooks/pipe_in_guard.py` を人に見せて直す。
-- 新しいモジュールが要るのにテスト先行で空の形が無いときは、メインが空の形（何もしない関数）を置いてから、テスト先行の段をやり直す。
+- 指示には、段に合わせて読む `docs/development/` の文書も書く（要件定義は `specs.md`、設計は `design.md`、テスト先行は `testing.md`、実装は `design.md` と `workflow.md` の「4.」）。
+- フックが止めたら、その理由がサブエージェントに返る。範囲を広げたくなったら、サブエージェントの仕事の分け方を見直す（フックや定義を緩めるのは、人に理由を言って承認されてから）。フック自体の失敗（理由が「フックの判断が失敗したため止めました」）を知らせてきたら、`.claude/hooks/pipe_in_guard.py` を人に見せて直す。
+- 新しいモジュールの空の形がテスト先行で無いときは、メインが空の形（何もしない関数）を置いてから、その段をやり直す。
 
 ## 記録（VSCode の拡張で見る）
 
-段を進めるたびに、`python -m pipe_in record …` で pipe-in と同じ形の記録を `docs/pipeline/`（`.gitignore` 済み）に書く。SDK は呼ばず、利用料もかからない。コマンドの書き方と注意は `.claude/skills/pipe-in/record.md`（最初の `record start` の前に1回読む）。
-各段の結果は、記録とは別に、会話にも短く書く（人が読み返せるように）。
+段を進めるたびに、`python -m pipe_in record …` で pipe-in と同じ形の記録を `docs/pipeline/`（`.gitignore` 済み）に書く。SDK は呼ばず、利用料もかからない。コマンドの書き方は `.claude/skills/pipe-in/record.md`。
+各段の結果は、記録とは別に、会話にも短く書く。
 
 ## 進み具合をアーティファクトで見る（`--artifact`）
 
-引数に `--artifact` があるときだけ、`.claude/skills/pipe-in/artifact.md` を読み、その手順で進み具合を claude.ai のアーティファクトでも見られるようにする（D0027）。要件メモの中の「アーティファクトで」といった言葉では有効にしない（旗を付けたときだけ）。Artifact と ArtifactData のツールが無い会話では、そう伝えて `--artifact` なしで進める。`--artifact` のあいだは、`record` を書くたびに写しの更新も続ける（手順は `artifact.md`。段の途中で読み直す）。
+引数に `--artifact` の旗があるときだけ（要件メモの中の「アーティファクトで」といった言葉では有効にしない）、`.claude/skills/pipe-in/artifact.md` の手順で、進み具合を claude.ai のアーティファクトでも見られるようにする（D0027）。Artifact と ArtifactData のツールが無い会話では、そう伝えて `--artifact` なしで進める。`record` を書くたびに写しの更新も続ける（段の途中で読み直す）。
 
 ## 段の進め方
 
@@ -106,7 +107,7 @@ pipe-in が利用者のプロジェクトでやることを、pipe-in 自身に�
 
 `--auto` のときも、次のことは変えない。
 
-- 各段の結果は、これまでどおり会話に書く（あとから読み返せるように）。
+- 各段の結果は、これまでどおり会話に書く。
 - 要件定義で、決めきれない点（方向が大きく分かれる・人にしか決められない）があれば、そこでは止まって聞く。決められる点は決めて、その旨を書く。
 - `pipe_in/engine/guard.py` の止める範囲を狭める変更・依存を足す変更・利用料のかかる本物での実行は、理由を書いてから行う。迷うときは止まって聞く。
 - 検証で不合格が3回続いたら、止まって状況を報告する。
@@ -119,14 +120,14 @@ pipe-in が利用者のプロジェクトでやることを、pipe-in 自身に�
 - `python -m pipe_in record start --text "<要件メモ>" --session-id "${CLAUDE_SESSION_ID}"`（`--name` などは `record.md`）→ `record begin requirements` → `pipe-in-analyst` に要件定義を任せる → `record done requirements`。
 - 成果物（`01_requirements.md`）の要点を会話に書く：目的・要求 UR・前提・FR・NFR・状態の問い・AC（`Dnnnn-AC-xx`。画面の AC は `Dnnnn-AC-xx（画面）：…`（`：` の前に指し先）、手で・実機で確かめるものは `（手で）`・`（実機）`）・対象外・触る側。
 - サブエージェントが「決めきれない点」を返したら、ここで質問にまとめて聞く（`--auto` でも聞く）。
-- `record wait requirements` → 人に聞く → `record review requirements …`。
+- Figma に仕様書を作り（`figma.md`）、`record wait requirements` → 人に聞く → `record review requirements …`。Figma で直した文を 01 に入れる。
 
 ### 2. 設計（`pipe-in-analyst`）
 
 - `record begin design` → `pipe-in-analyst` に設計を任せる（承認された 01 を渡す）→ `record done design`。
 - 会話に書く：変えるファイル（`docs/development/design.md` の置き場所の表と層に沿って）、記録・設定・パイプ・置き場所の形が変わるか（古いものをどう扱うか）、AC とテストの対応表。guard.py・guard_hook.py・pipe_in_guard.py を狭める・依存を足すなら、その理由。
 - 書けたら `python -m pipe_in skill spec-check` を流し、結果を会話に書く。
-- `record wait design` → 人に聞く → `record review design …`。
+- 仕様書に足し（`figma.md`）、`record wait design` → 人に聞く → `record review design …`。直した文は 01 と 02 に入れる。
 
 ### 3. テスト先行（`pipe-in-tester`）
 
@@ -150,13 +151,13 @@ pipe-in が利用者のプロジェクトでやることを、pipe-in 自身に�
 - `record begin test --attempt N` → `pipe-in-verifier` に任せる → `record done test`。
 - 画面の AC があれば、メインが Playwright（MCP）で画面を開いて確かめる。手順（ページを作る・配る・開いて撮る・操作する・見る・片付ける）は `.claude/skills/pipe-in/screen-check.md`（この手順に入る前に読む）。ページの一覧は `docs/assets/README.md`。
   - 画面で見つかった不具合は、テスト先行と実装の段に戻して直す（純粋な関数のテストで捕まえてから）。
-- サブエージェントの判定と画面の確認を合わせて `record verdict <pass|fail|blocked> --attempt N …`（旗は `record.md`）を書き、AC ごとの 合格 / 不合格 の表を会話に見せる。
+- 判定と画面の確認を合わせて `record verdict <pass|fail|blocked> --attempt N …`（旗は `record.md`）を書き、AC ごとの 合格 / 不合格 の表を会話に見せる。
 - 不合格なら 4 に戻る（`--attempt` を増やす。最大3回。それでも通らなければ `finish TEST_FAILED` を書いて止め、状況を報告する）。
 - 合格なら、下の「文書をそろえる」と「監査と助言」を流してから、決定の記録を書く。
 
 ### 文書をそろえる（検証で合格したあと、監査の前）
 
-実装の段でも文書をそろえるが、見落としを拾うために、検証で合格したあと（`record verdict pass` のあと）、監査の前にもう一度 `pipe-in-documenter` に見てもらう（`/pipe-docs` と同じ）。不合格・blocked では流さない。監査は、そろえたあとの文書を見る。
+実装の段の見落としを拾うために、検証で合格したあと（`record verdict pass` のあと）、もう一度 `pipe-in-documenter` に見てもらう（`/pipe-docs` と同じ）。不合格・blocked では流さない。監査は、そろえたあとの文書を見る。
 
 1. 変えたファイルの一覧（下の「監査と助言」の 1. と同じ）と、変更の要点（承認された 01・02 から）と、決定の記録の番号 `Dnnnn` を渡して任せる。
 2. 返ってきた「文書の報告」を会話に書き、文書係が直したファイルを `git diff` で読んで、実物と合っているかを確かめる。
@@ -179,7 +180,7 @@ pipe-in が利用者のプロジェクトでやることを、pipe-in 自身に�
 
 ### 決定の記録と仕上げ
 
-- メインが決定の記録 `docs/decisions/Dnnnn-<名前>.md` を書き、`docs/decisions/README.md` の表に1行足す（形は `docs/development/specs.md`。`tests/test_rules.py` が検査するので、書いたらもう一度流す）。決めたことと理由・受け入れたリスク・確かめたこと（手で・実機で確かめていないものは「まだ」）を書く。`docs/pipeline/` の中身をそのまま貼らない（セッション ID や手元のパスが入っている）。
+- メインが、決めたことと理由・受け入れたリスク・確かめたこと（手で・実機で確かめていないものは「まだ」）を Figma の仕様書に書き、承認されたら決定の記録 `docs/decisions/Dnnnn-<名前>.md` に写す（`figma.md`。写しは手で直さない）。`docs/decisions/README.md` の表に1行足し、`tests/test_rules.py` を流す（形は `docs/development/specs.md`）。`docs/pipeline/` の中身をそのまま貼らない（セッション ID や手元のパスが入っている）。
 - `record finish PASSED`。`git status` で自分の変更だけであることを見て、`git diff` で公開してよいかを確かめる。最後に、変えたファイルの一覧と、コミットの文の案を見せる。
   形は既存に合わせる：`feat(pipe-in): …` / `feat(pipe-in-vscode): …`（日本語で、何ができるようになるかを書く。本文に決定の記録の番号）。1つの機能を1つのコミットにする。
   PR の本文の案も `.github/pull_request_template.md` の順で見せ、図が向けば Mermaid の案も添える。

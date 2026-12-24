@@ -17,7 +17,7 @@ const THEME_NAMES: Theme[] = ['light', 'dark'];
 
 const CSP_META = /<meta http-equiv="Content-Security-Policy"[^>]*>/g;
 
-// tests/test_rules.py の LOCAL_INFO と同じ4つの書き方（ユーザー名の入ったパス・メールアドレス）
+// pipe_in/dev/spec_copy.py の LOCAL_INFO のうち、同じ4つの書き方（ユーザー名の入ったパス・メールアドレス）
 const LOCAL_INFO: RegExp[] = [
   /[A-Za-z]:[\\/]+Users[\\/]+[A-Za-z0-9_.-]/,
   /(?<![A-Za-z0-9_.-])\/Users\/[A-Za-z0-9_.-]/,
@@ -128,7 +128,7 @@ test('D0009-AC-15: 手元の情報の見つけ方そのものが、ユーザー�
   const bad = [`C:\\${U}\\taro\\work`, `C:/${U}/taro/work`, `/${U}/hanako/src`, '/' + 'home/jiro/app', 'mail: someone' + '@' + 'corp.co.jp'];
   for (const text of bad) assert.ok(LOCAL_INFO.some((re) => re.test(text)), text);
   for (const text of ['docs/pipeline', '~/src/myapp', 'D:/work/app']) assert.ok(!LOCAL_INFO.some((re) => re.test(text)), text);
-  assert.ok(readFileSync(path.join(REPO, 'tests', 'test_rules.py'), 'utf8').includes('LOCAL_INFO'), 'Python 側の一覧がある');
+  assert.ok(readFileSync(path.join(REPO, 'pipe_in', 'dev', 'spec_copy.py'), 'utf8').includes('LOCAL_INFO'), 'Python 側の一覧がある');
 });
 
 // ---- D0017：動いている・確認待ちの見本（画面の確認 AC-34〜AC-37 の素材） ----

@@ -72,7 +72,7 @@ const CUT_NOTICE = '先頭 256 KiB までを表示しています。続きはエ
 const MAX_BYTES = 262_144;
 const DAY_MS = 86_400_000;
 
-// tests/test_rules.py の LOCAL_INFO と同じ4つの書き方（ユーザー名の入ったパス・メールアドレス）
+// pipe_in/dev/spec_copy.py の LOCAL_INFO のうち、同じ4つの書き方（ユーザー名の入ったパス・メールアドレス）
 const LOCAL_INFO: RegExp[] = [
   /[A-Za-z]:[\\/]+Users[\\/]+[A-Za-z0-9_.-]/,
   /(?<![A-Za-z0-9_.-])\/Users\/[A-Za-z0-9_.-]/,

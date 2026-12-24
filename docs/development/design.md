@@ -10,7 +10,7 @@
 </picture>
 
 - **アプリ**（配布物 `pipe-in` のコマンド `pipe-in`・VSCode の拡張）：`pipe_in/`（`pipe_in.pipe`・`pipe_in.engine`・`pipe_in.usage`。`pipe_in/dev/` の5段の開発フローも）・`vscode/`・`pipes/`（今までの置き場所）
-  - 添え書き：`pipe_in/` の中でも、`pipe_in/dev/` の `record.py`・`record_order.py`・`worktree.py`・`decision_number.py`・`skill_cmd.py`・`spec_check.py` は開発用（`/pipe-in` のスキルが使う道具）、`pipe_in/pipe/` の `chat.py`・`capability.py`・`chat_record.py` はプラグイン（`pipe-in-gen chat` の中身）が使う。置き場所の表では、使う品の見出しに置く。
+  - 添え書き：`pipe_in/` の中でも、`pipe_in/dev/` の `record.py`・`record_order.py`・`worktree.py`・`decision_number.py`・`skill_cmd.py`・`spec_check.py`・`spec_copy.py` は開発用（`/pipe-in` のスキルが使う道具）、`pipe_in/pipe/` の `chat.py`・`capability.py`・`chat_record.py` はプラグイン（`pipe-in-gen chat` の中身）が使う。置き場所の表では、使う品の見出しに置く。
 - **作る**（同じ配布物のコマンド `pipe-in-gen` の new・design・check・list）：`generator/` の `cli.py`・`design.py`・`render.py`・`detect.py`・`legacy.py`（前の名前の別名。置き場所の表では `pipe_in/legacy.py` と1行にまとめて「共通」に置く）・ひな形 `generator/templates/`・指摘の形 `generator/schemas/`、ひな形の段が呼ぶ `findings_check.py`（`pipe-in-gen findings-check`）・`quorum.py`（`pipe-in-gen quorum`）
 - **プラグイン**（`/plugin install` で入れる。根の `.claude-plugin/marketplace.json` が `./plugin` を指す）：`plugin/`（スキル `/pipe-in:*`・エージェント `pipe-in:pipe-*`（ファイルは `plugin/agents/pipe-*.md`）・フック・`plugin/evals/`）と、`generator/` の裏の道具（配布物 `pipe-in` と一緒に pip で入る） `guard_hook.py`（`pipe-in-gen guard-hook`）・`chat_cmd.py`・`chat_hook.py`（`pipe-in-gen chat`）・`judge_score.py`（`pipe-in-gen judge-score`）
 - **開発用**（このリポジトリを直すときだけ使う。`pipe_in/dev/` の道具は配布物 `pipe-in` に入るが、使うのは `/pipe-in` のスキル）：`.claude/`（スキル `/pipe-*`・エージェント `pipe-in-*`・フック）・`docs/development/`・`docs/decisions/`
@@ -97,7 +97,7 @@
 
 | やりたいこと | 場所 |
 | --- | --- |
-| このリポジトリを開発する Claude Code のスキル | `.claude/skills/pipe-in/`（必ず守る決まりは `SKILL.md` の冒頭に置き、長い手順は補助ファイルに分けた：記録のコマンド `.claude/skills/pipe-in/record.md`・`--artifact` の手順 `.claude/skills/pipe-in/artifact.md`・画面の確認の手順 `.claude/skills/pipe-in/screen-check.md`・無人の実行の手順 `.claude/skills/pipe-in/unattended.md`）・`.claude/skills/pipe-help/`・矛盾監査 `.claude/skills/pipe-audit/`・助言 `.claude/skills/pipe-advise/`・審査 `.claude/skills/pipe-judge/`・文書をそろえる `.claude/skills/pipe-docs/`・計画ボード `.claude/skills/pipe-plan/`（ページのひな形 `board.html`）・壁打ち `.claude/skills/pipe-talk/`（要約は手元だけの `docs/talk/<日時>-<名前>.md`。`.gitignore` 済み） |
+| このリポジトリを開発する Claude Code のスキル | `.claude/skills/pipe-in/`（必ず守る決まりは `SKILL.md` の冒頭に置き、長い手順は補助ファイルに分けた：記録のコマンド `.claude/skills/pipe-in/record.md`・`--artifact` の手順 `.claude/skills/pipe-in/artifact.md`・画面の確認の手順 `.claude/skills/pipe-in/screen-check.md`・無人の実行の手順 `.claude/skills/pipe-in/unattended.md`・Figma の仕様書の手順 `.claude/skills/pipe-in/figma.md`）・`.claude/skills/pipe-help/`・矛盾監査 `.claude/skills/pipe-audit/`・助言 `.claude/skills/pipe-advise/`・審査 `.claude/skills/pipe-judge/`・文書をそろえる `.claude/skills/pipe-docs/`・計画ボード `.claude/skills/pipe-plan/`（ページのひな形 `board.html`）・壁打ち `.claude/skills/pipe-talk/`（要約は手元だけの `docs/talk/<日時>-<名前>.md`。`.gitignore` 済み） |
 | 画面の見本を触って比べて決めるスキル `/pipe-design` | `.claude/skills/pipe-design/`（`SKILL.md`・見本の作り方 `mock.md`・★ の保存先と読み方 `favs.md`。見本は対象のリポジトリの `docs/design/`、要約は手元だけの `docs/talk/<日時>-<名前>.md`。D0093） |
 | /pipe-in の段を受け持つサブエージェントと、その書ける場所を絞るフック | `.claude/agents/`（`pipe-in-*`。監査と助言の `pipe-in-auditor`・`pipe-in-advisor` は読むだけで、助言は公式の文書を Web（WebFetch・WebSearch）で読める。助言の報告を採点する審査の `pipe-in-judge` も読むだけで、公式の文書を WebFetch だけで読める。文書係の `pipe-in-documenter` は文書だけを書ける）・`.claude/hooks/pipe_in_guard.py`（標準ライブラリだけ。表に無い `pipe-in-*` と、文字列でない `agent_type` は読むだけにする。判断の途中で例外が出ても止める） |
 | `/pipe-design` の良さの条件の調べ係 | `.claude/agents/pipe-in-ux-researcher.md`（読むだけ・書けない・Bash なし・軽いモデル。Web は UX の出典の場所 `UX_HOSTS` だけで、フック `.claude/hooks/pipe_in_guard.py` が絞る。D0093） |
@@ -106,8 +106,9 @@
 | /pipe-in の記録を書く（pipe-in record。`start` の `--name`・`--session-id`、`begin` の `--agent` もここ） | `pipe_in/dev/record.py` |
 | /pipe-in の記録の順序を読むだけで検べる（pipe-in record check。承認より前に次の段が始まっていないか） | `pipe_in/dev/record_order.py` |
 | 機能ごとの worktree を切る・main に入ったものを片付ける・main に載せ直す（pipe-in worktree new・clean・sync。origin の main を取って使う。D0048・D0049・D0074）と、決定の記録の次の番号を出す（pipe-in decision-number。D0074） | `pipe_in/dev/worktree.py`・`pipe_in/dev/decision_number.py` |
-| /pipe-in が打つ記録・worktree・decision-number・spec-check のコマンドを、今のフォルダだけを相手にする形で流す入口（pipe-in skill。allow に入れる。D0049・D0085） | `pipe_in/dev/skill_cmd.py` |
+| /pipe-in が打つ記録・worktree・decision-number・spec-check・spec-copy のコマンドを、今のフォルダだけを相手にする形で流す入口（pipe-in skill。allow に入れる。D0049・D0085・D0107） | `pipe_in/dev/skill_cmd.py` |
 | 要件定義・設計・決定の記録の ID のつながり（要求 → 機能要件・非機能要件 → 受け入れ基準 → 状態遷移のマス）を数えて問題を出す検査（pipe-in skill spec-check。標準ライブラリだけ・読むだけで書かない・旗も引数も取らない。読み方の正規表現と問題の種類はこの 1 ファイルに閉じ込め、`tests/test_rules.py` が D0085 以降の決定の記録にかける。D0085） | `pipe_in/dev/spec_check.py` |
+| Figma で承認した仕様を決定の記録に写す道具（pipe-in skill spec-copy。標準ライブラリだけ・Figma には触らない・`--write` のときだけ書く。公開してはいけない文字の形と、写しを手で直したことに気づく検査もここに置き、`tests/test_rules.py` が使う。手順は `.claude/skills/pipe-in/figma.md`。D0107） | `pipe_in/dev/spec_copy.py` |
 | GitHub の PR と issue のテンプレート（PR の本文の節・issue forms の不具合と機能の要望・白紙の issue の許可。決まりは workflow.md の「7. PR と issue」） | `.github/pull_request_template.md`・`.github/ISSUE_TEMPLATE/` |
 | 開発のルール・決定の記録 | `docs/development/`・`docs/decisions/` |
 | 文書の形の検査（決定の記録の一覧の昇順・表の行の長さ・.gitattributes の union。D0075） | `tests/test_doc_shape.py`・`.gitattributes` |
@@ -136,7 +137,7 @@
 | アーキテクチャの検査（依存の向き・標準ライブラリだけ。新しい検査は決定ごとの別ファイル。D0075） | `tests/test_architecture.py`・新しい検査は `tests/test_architecture_<名前>.py`（例：`tests/test_architecture_doc_shape.py`） |
 | ロードマップ（目指す姿と段階） | `docs/roadmap.md` |
 | 調べた結果（実験の方法・結果・やり直すためのスクリプトと集計の結果。生のデータは置かない） | `docs/research/`・目次 `docs/research/README.md` |
-| 画面のデザインの土台（ブランド「プラグ」の色の決まり・部品と画面の見本。Claude のデザインのキャンバスの写し） | `docs/design/`・`docs/design/README.md` |
+| 画面のデザインの土台（ブランド「プラグ」の色の決まり・部品と画面の見本。画面の原本は Figma で、`docs/design/canvas/` は D0106 までの写し。D0107） | `docs/design/`・`docs/design/README.md` |
 | ロゴ（README に載せる SVG。明るい表示用と暗い表示用）とロゴの動き（HTML と GIF。検査は `tests/test_plug_logo.py`）、README とガイドの画像（明暗の PNG）、撮り直しの手順 | `docs/assets/`・`docs/assets/README.md` |
 | 画面用の見本の記録（本体の流れを差し替えた runner で作る。README とガイドの画像と確認用のページが読む。4つ：完了・動いている2つ（うち1つは、戻る矢印が光る描き直しの素材）・確認待ち） | `tests/fixtures/showcase/`・`tests/fixtures/showcase_running/`・`tests/fixtures/showcase_running_next/`・`tests/fixtures/showcase_waiting/`・作り方 `tests/showcase.py` |
 | 作業台から流す引数の形を、拡張（`buildRunCommand`）と本体（`pipe_in.cli._parse_args`）で結ぶ共通の表（見本の記録ではない。拡張と本体のテストが同じ表を読む） | `tests/fixtures/run_command.json` |

@@ -30,7 +30,8 @@ HOOKS_DIR = ROOT / ".claude" / "hooks"
 SETTINGS = ROOT / ".claude" / "settings.json"
 SKILL_REL = ".claude/skills/pipe-in/"
 # D0073：無人の実行の手順を補助ファイル unattended.md に分けたので、4 つ目として足した（足さないと、合計の字数の検査から漏れる）。
-HELPERS = ("record.md", "artifact.md", "screen-check.md", "unattended.md")
+# D0107：仕様の原本を Figma に置く手順を figma.md に分けたので、5 つ目として足した。
+HELPERS = ("record.md", "artifact.md", "screen-check.md", "unattended.md", "figma.md")
 
 OLD = "dev" + "pipe"  # 前の名前（文字をつないで作る）
 
@@ -321,7 +322,7 @@ def helper_set_problems(md: str, folder_names: set[str]) -> list[str]:
 
 
 def pointer_problems(md: str) -> list[str]:
-    """「0. 始める前に」の節だけを見て、HELPERS の補助ファイル（4 つ）を「いつ読むか」を添えて指しているかの問題。"""
+    """「0. 始める前に」の節だけを見て、HELPERS の補助ファイル（5 つ）を「いつ読むか」を添えて指しているかの問題。"""
     zero = section_text(md, "0. 始める前に", depth=2, exact=True)
     if zero is None:
         return ["「## 0. 始める前に」の節が無い"]
@@ -335,6 +336,9 @@ def pointer_problems(md: str) -> list[str]:
     unattended_lines = [line for line in zero.splitlines() if SKILL_REL + "unattended.md" in line]
     if unattended_lines and not any("無人の実行" in line for line in unattended_lines):
         problems.append("unattended.md を指す文に「無人の実行」が無い")  # いつ読むか＝無人の実行のとき（D0073）
+    figma_lines = [line for line in zero.splitlines() if SKILL_REL + "figma.md" in line]
+    if figma_lines and not any("record start" in line for line in figma_lines):
+        problems.append("figma.md を指す文に「record start」が無い")  # いつ読むか＝最初の record start の前（D0107）
     first = md.find(SKILL_REL + "record.md")
     stage1 = find_head(md, "1. 要件定義", depth=3)
     if first == -1:
@@ -349,27 +353,28 @@ GOOD_POINTERS = (
     f"- `{SKILL_REL}record.md`（記録のコマンド）：最初の `record start` の前に1回読む。\n"
     f"- `{SKILL_REL}artifact.md`（`--artifact` の手順）：引数に `--artifact` があるときに読む。\n"
     f"- `{SKILL_REL}screen-check.md`（画面の確認の手順）：検証で画面の AC があるときに読む。\n"
-    f"- `{SKILL_REL}unattended.md`（無人の実行の手順）：無人の実行（CLAUDE.md）のときに読む。\n\n"
+    f"- `{SKILL_REL}unattended.md`（無人の実行の手順）：無人の実行（CLAUDE.md）のときに読む。\n"
+    f"- `{SKILL_REL}figma.md`（Figma の仕様書の手順）：最初の `record start` の前に1回読む。\n\n"
     "### 1. 要件定義\n\n本文。\n"
 )
 
 
-def test_D0039_AC_05_補助ファイルが4つある():
-    """D0039-AC-05: .claude/skills/pipe-in/ に record.md・artifact.md・screen-check.md・unattended.md がある（unattended.md は D0073 で 4 つ目に足した）。"""
+def test_D0039_AC_05_補助ファイルが5つある():
+    """D0039-AC-05: .claude/skills/pipe-in/ に record.md・artifact.md・screen-check.md・unattended.md・figma.md がある（unattended.md は D0073 で 4 つ目、figma.md は D0107 で 5 つ目に足した）。"""
     absent = [n for n in HELPERS if not (SKILL_DIR / n).is_file()]
     assert absent == [], f"{SKILL_REL} に無い補助ファイル：{absent}"
 
 
-def test_D0039_AC_05_始める前にが4つの補助ファイルを_いつ読むかを添えて指す():
-    """D0039-AC-05: 「0. 始める前に」の節が 4 つの補助ファイルを（リポジトリからの相対パスで）指し、artifact.md の文に --artifact、
-    screen-check.md の文に「画面の AC」、unattended.md の文に「無人の実行」（いつ読むか＝無人の実行のとき。D0073）があり、
+def test_D0039_AC_05_始める前にが5つの補助ファイルを_いつ読むかを添えて指す():
+    """D0039-AC-05: 「0. 始める前に」の節が 5 つの補助ファイルを（リポジトリからの相対パスで）指し、artifact.md の文に --artifact、
+    screen-check.md の文に「画面の AC」、unattended.md の文に「無人の実行」（いつ読むか＝無人の実行のとき。D0073）、figma.md の文に「record start」（D0107）があり、
     record.md を指す文は「1. 要件定義」の見出しより前にある。"""
     assert pointer_problems(skill()) == []
 
 
 def test_D0039_AC_05_SKILLが指す補助ファイルはすべて実在し_フォルダの補助ファイルはすべて指される():
     """D0039-AC-05: SKILL.md が指す補助ファイルはすべて実在し、フォルダにある SKILL.md 以外の .md はすべて SKILL.md から指されている
-    （この 4 つだけ）。"""
+    （この 5 つだけ）。"""
     names = {p.name for p in SKILL_DIR.glob("*.md")}
     assert helper_set_problems(skill(), names) == []
 
@@ -396,7 +401,7 @@ def test_D0039_AC_05_旗の綴りが補助ファイルにしか無いコマン�
 
 def test_D0039_AC_05_見本_短い名前だけの行と他の文書は補助ファイルの集合に入れない_守る():
     """D0039-AC-05: 検査そのものの確かめ。.claude/skills/pipe-in/ の完全な形で書いたものだけを数え、短い名前だけの行・workflow.md・specs.md・
-    SKILL.md 自身は数えない。5 つ目の補助ファイルをフォルダに足したのに SKILL.md が指さない形は見つける。（今のまま通る。守る）"""
+    SKILL.md 自身は数えない。余分な補助ファイルをフォルダに足したのに SKILL.md が指さない形は見つける。（今のまま通る。守る）"""
     text = "`record.md` と書くだけ。`docs/development/workflow.md`・`docs/development/specs.md`・`.claude/skills/pipe-in/SKILL.md`"
     assert referenced_helpers(text) == set()
     assert referenced_helpers(GOOD_POINTERS) == set(HELPERS)
@@ -408,9 +413,9 @@ def test_D0039_AC_05_見本_短い名前だけの行と他の文書は補助フ�
 
 
 def test_D0039_AC_05_見本_始める前にの外にだけ指しがある_SKILL_は見つける_守る():
-    """D0039-AC-05: 検査そのものの確かめ。4 つとも「0. 始める前に」の中で指す形は問題なし。「0.」の外（段の進め方）にだけ指しがある形は
-    4 つとも欠けとして返し、artifact.md の文に --artifact が無い形・screen-check.md の文に「画面の AC」が無い形・
-    unattended.md の文に「無人の実行」が無い形（D0073）・record.md を指す文が「1. 要件定義」より後ろにしかない形も見つける。（今のまま通る。守る）"""
+    """D0039-AC-05: 検査そのものの確かめ。5 つとも「0. 始める前に」の中で指す形は問題なし。「0.」の外（段の進め方）にだけ指しがある形は
+    5 つとも欠けとして返し、artifact.md の文に --artifact が無い形・screen-check.md の文に「画面の AC」が無い形・
+    unattended.md の文に「無人の実行」が無い形（D0073）・figma.md の文に「record start」が無い形（D0107）・record.md を指す文が「1. 要件定義」より後ろにしかない形も見つける。（今のまま通る。守る）"""
     assert pointer_problems(GOOD_POINTERS) == []
     outside = (
         "## 0. 始める前に\n\n足したい機能: $ARGUMENTS\n\n- 空。\n\n## 段の進め方\n\n"
@@ -423,6 +428,8 @@ def test_D0039_AC_05_見本_始める前にの外にだけ指しがある_SKILL_
     assert "screen-check.md を指す文に「画面の AC」が無い" in pointer_problems(no_screen)
     no_unattended = GOOD_POINTERS.replace("無人の実行", "手順")
     assert "unattended.md を指す文に「無人の実行」が無い" in pointer_problems(no_unattended)
+    no_figma = GOOD_POINTERS.replace(f"figma.md`（Figma の仕様書の手順）：最初の `record start` の前", "figma.md`：あとで")
+    assert "figma.md を指す文に「record start」が無い" in pointer_problems(no_figma)
     late = GOOD_POINTERS.replace(f"- `{SKILL_REL}record.md`（記録のコマンド）：最初の `record start` の前に1回読む。\n", "") + f"後ろで `{SKILL_REL}record.md`\n"
     assert any("record.md" in p for p in pointer_problems(late))
 
@@ -547,7 +554,7 @@ def test_D0039_AC_08_検証の節は前後だけが残り_手順は持たない(
 
 
 def test_D0039_AC_09_補助ファイルに置き換えの語が無い():
-    """D0039-AC-09: 補助ファイル（HELPERS の 4 つ。unattended.md は D0073 で足した）に ${CLAUDE_SESSION_ID} も $ARGUMENTS も 0 件
+    """D0039-AC-09: 補助ファイル（HELPERS の 5 つ。unattended.md は D0073、figma.md は D0107 で足した）に ${CLAUDE_SESSION_ID} も $ARGUMENTS も 0 件
     （補助ファイルは Read で読むので置き換えが効かず、文字のまま記録に入るおそれ。効かないことは確かめていない）。"""
     found = []
     for name in HELPERS:
@@ -611,9 +618,9 @@ def test_D0039_AC_11_SKILLは上限の字数以下():
 
 
 def test_D0039_AC_11_補助ファイルは1つずつ3500字以下():
-    """D0039-AC-11: 4 つの補助ファイル（record.md・artifact.md・screen-check.md・unattended.md）は、1 つずつ 3,500 字以下
+    """D0039-AC-11: 5 つの補助ファイル（record.md・artifact.md・screen-check.md・unattended.md・figma.md）は、1 つずつ 3,500 字以下
     （D0074：合計の上限 20,400 字をやめて、1 つずつの上限に替えた。補助ファイルは要るときにだけ読まれ、合計は一度に読む量と結びつかないため。
-    1 つが読みきれない長さに育つことだけを止める）。4 つの補助ファイルは必ず読む（無ければ「が無い」で落ちる。無いものを飛ばして緑にしない）。
+    1 つが読みきれない長さに育つことだけを止める）。5 つの補助ファイルは必ず読む（無ければ「が無い」で落ちる。無いものを飛ばして緑にしない）。
     超えたら、ファイル名と字数を出す。（今のまま通る。守る）"""
     sizes = {n: len(read_doc(SKILL_DIR / n)) for n in HELPERS}
     over = {n: size for n, size in sizes.items() if size > SUPPORT_LIMIT}
@@ -721,7 +728,7 @@ def missing_words(text: str, words) -> list[str]:
 
 def test_D0039_AC_13_移す前のバッククォートの語はSKILLと補助ファイルを合わせた中に全部残る():
     """D0039-AC-13: 移す前の SKILL.md にあった、コマンド・旗・道具名・URL のバッククォートの語は、除く 3 つ（前の名前を含む語・完全なページ名と頭の形・語尾だけの語）を除き、
-    SKILL.md と補助ファイル（HELPERS の 4 つ）を合わせた中に全部残る（長い語は部分文字列として、6 字以下の語は元どおり `…` で囲んだ形で）。補助ファイルが無いときは、そのことで落ちる。"""
+    SKILL.md と補助ファイル（HELPERS の 5 つ）を合わせた中に全部残る（長い語は部分文字列として、6 字以下の語は元どおり `…` で囲んだ形で）。補助ファイルが無いときは、そのことで落ちる。"""
     texts = [skill()]
     absent = []
     for name in HELPERS:

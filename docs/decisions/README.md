@@ -156,3 +156,4 @@ D0085 以降の記録は、`### 要求と前提` と `### 非機能要件` の�
 | [D0104](D0104-guard-spec.md) | 外の命令にあるフックを証明の道具に見せる：`plugin/hooks/guard-spec.json` に 4 つの役の書いてよい場所を書き、本物の `pipe-in-gen guard-hook` と 2556 通りで突き合わせた（穴は 0 件。段が閉じているときの pipe-stage の Read だけ、仕様に書けない）。CI に道具の写しの確かめ（`kanna_sync.py check`）を足した |
 | [D0105](D0105-ds930-ai-record.md) | DS-930 に照らした直し：`99_summary.md` の先頭に AI の利用記録の行（終了・モデル・人が書く入力の区分と採否と関連 PR）、pipe-live と pipe-build の始める前の確かめ、`stage-rules.md` に外への操作を段に持たせない決まり、やり直しの回数を 1〜2 に。文の合計の上限を 45,750 バイトに。プラグインは 0.7.0 |
 | [D0106](D0106-demo-page.md) | 触れるデモ：見本の記録（`tests/fixtures/showcase/`）から、要件メモ → 検証までを 1 段ずつ進められるページと、拡張の本物の画面を `npm run demo` で `vscode/out/demo/` に作る。受け入れ基準ごとに、テスト設計・先に落ちた理由・回ごとの判定をつないで見せる。直下の `vercel.json` がこのフォルダだけを配る。何も流さず、何も送らない |
+| [D0107](D0107-figma-source.md) | 仕様と画面の原本を Figma に置き、リポジトリには写しを残す。承認した仕様を `python -m pipe_in skill spec-copy` で写し、写しを手で直すとテストが落ちる。`/pipe-in` の要件定義と設計は Figma の仕様書で確認を取る。D0106 までの記録は動かさない |

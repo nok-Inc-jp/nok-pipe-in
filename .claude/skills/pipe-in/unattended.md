@@ -7,6 +7,7 @@
 **止まって聞く場面の代わり。** AskUserQuestion は使わない（答える人が居ないと、答えが来るまで止まったままになる）。`--auto` でも止まって聞く場面（SKILL.md の `--auto` の節と、各段の「`--auto` でも」）を、次に替える。無人の実行には `--auto` を付ける。`--auto` が引数に無ければ、最初の段の区切りで聞かずに `record finish BLOCKED` で止め、終わりの報告に「`--auto` が無い」と書く。
 
 - 要件定義の決めきれない点は、推しの案で決め、決定の記録に「人の確認は朝」と書く。
+- Figma には書かない（人の承認が取れず、してよい操作にも入っていない。`figma.md` の手順は使わない）。決定の記録の文を `docs/pipeline/figma_spec.md` に書き、`python -m pipe_in skill spec-copy <名前> --unsynced --write` で写す。記録の最後に「Figma に未反映」と残るので、終わりの報告にも書く。Figma には、あとで人のいる会話が入れる。
 - 文書係の案（CLAUDE.md・`/pipe-help`・`.claude/` の定義）は入れず、決定の記録の「対象外・残った課題」に案を書く。
 - 監査と助言（と審査）の報告は直さず、同じ所に要約を書く。
 - 検証の不合格が3回続いたら、`record finish TEST_FAILED` で止め、commit・push・PR の作成はしない（変更は commit せずに残す）。次の要件メモがあれば次へ進む。

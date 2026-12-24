@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from pipe_in.dev import spec_check
+from pipe_in.dev import spec_check, spec_copy
 
 ROOT = Path(__file__).resolve().parents[1]
 DECISIONS = ROOT / "docs" / "decisions"
@@ -59,25 +59,12 @@ def text_of(path: Path) -> str | None:
 
 # ---- D0002-AC-01: 手元の事情と秘密を載せない ----------------------------------------
 
-LOCAL_INFO = [
-    (re.compile(r"[A-Za-z]:[\\/]+Users[\\/]+[A-Za-z0-9_.-]"), "ユーザー名の入った Windows のパス"),
-    (re.compile(r"(?<![A-Za-z0-9_.-])/Users/[A-Za-z0-9_.-]"), "ユーザー名の入った macOS のパス"),
-    (re.compile(r"(?<![A-Za-z0-9_.-])/home/[A-Za-z0-9_.-]"), "ユーザー名の入った Linux のパス"),
-    (re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z0-9.-]+"), "メールアドレス"),
-]
-# 載せてよいメールアドレス（コミットの共著者の決まった書き方・見本のドメイン）
-ALLOWED_MAIL = re.compile(r"noreply@anthropic\.com|@example\.(com|org|net)|@users\.noreply\.github\.com")
 SECRET_FILES = re.compile(r"(^|/)(\.env(\..*)?|id_rsa.*|id_ed25519.*|.*\.pem|.*\.key)$")
 
 
 def local_info_in(text: str) -> list[str]:
-    found = []
-    for pattern, what in LOCAL_INFO:
-        for m in pattern.finditer(text):
-            if what == "メールアドレス" and ALLOWED_MAIL.search(m.group(0)):
-                continue
-            found.append(f"{what}: {m.group(0)}")
-    return found
+    """見つけ方は、Figma の仕様を写す道具と同じもの（pipe_in/dev/spec_copy.py に 1 つだけ置く。D0107）。"""
+    return [f"{what}: {found}" for what, found in spec_copy.local_info(text)]
 
 
 @pytest.mark.parametrize(
@@ -88,6 +75,8 @@ def local_info_in(text: str) -> list[str]:
         ("/Users/hanako/src", True),
         ("/home/jiro/app", True),
         ("mail me: someone@corp.co.jp", True),
+        ("https://www.figma.com/design/AbCdEf0123456789/x?node-id=1-2", True),
+        ("figma.com の仕様書", False),
         (r"`C:\Users\…`", False),
         ("Co-Authored-By: Claude <noreply@anthropic.com>", False),
         ("~/src/myapp と /etc/passwd", False),
@@ -463,6 +452,28 @@ def test_D0085_AC_12_D0085以降の実物の記録は鎖の検査を通る():
             if found:
                 problems[p.name] = found
     assert problems == {}
+
+
+# ---- D0107: Figma の仕様の写し（D0107 以降の記録は、手で直さない） ------------------------------------------
+
+
+def test_D0107_AC_03_実物の写しは手で直されていない():
+    """D0107-AC-03・AC-05: docs/decisions/ の D0107 以降の記録は、写したときのまま（最後の行の印と本文が合う）。
+    落ちたら、ファイルの名前と「Figma で直して、写し直す」が出る。D0106 までの記録は、印が無くても通る。"""
+    found = [spec_copy.copy_problem(p.name, p.read_text(encoding="utf-8")) for p in records()]
+    assert [f for f in found if f] == []
+    assert any(int(RECORD_NAME.fullmatch(p.name).group(1)) >= spec_copy.COPY_FROM for p in records()), "写しが 1 つも無い（検査が空回りしている）"
+
+
+def test_D0107_AC_04_写しは今の決定の記録と同じ検査を通る():
+    """D0107-AC-04: 印を付けた写しは、5 つの見出し・ID のつながり・手元の事情の検査に、印の無い文と同じ結果を返す。"""
+    for number, kwargs in ((107, {}), (107, {"unpointed_ur": True}), (120, {"ur": False})):
+        body = record_text(number, **kwargs)
+        for unsynced in (False, True):
+            text = spec_copy.with_mark(body, "2026-12-24", unsynced=unsynced)
+            assert record_chain_problems(number, text) == record_chain_problems(number, body)
+            assert [s for s in RECORD_SECTIONS if s not in text] == [] and local_info_in(text) == []
+    assert record_chain_problems(107, spec_copy.with_mark(record_text(107), "2026-12-24")) == []
 
 
 def test_D0085_AC_12_始まりの番号の定数は1つ():
