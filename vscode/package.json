@@ -138,6 +138,7 @@
     "vscode:prepublish": "npm run build",
     "package": "vsce package --no-dependencies --allow-missing-repository --skip-license -o pipe-in-vscode.vsix",
     "preview": "node --experimental-strip-types --no-warnings scripts/preview.ts",
+    "demo": "npm run build && npm run preview && node --experimental-strip-types --no-warnings scripts/demo.ts",
     "examples:gen": "node --experimental-strip-types --no-warnings scripts/genExamples.ts"
   },
   "devDependencies": {

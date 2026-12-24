@@ -186,7 +186,7 @@ OLD_CODE_LINES = [
     # すぐ試す › 入れる
     "# リポジトリを手元に写す",
     "git clone https://github.com/nok-Inc-jp/nok-pipe-in.git",
-    "cd pipe-in",
+    "cd nok-pipe-in",
     "# 仮想環境を作る",
     "python -m venv .venv",
     "# 仮想環境に入る（どちらか1つ）",

@@ -39,6 +39,19 @@ cd vscode && npm ci && npm test && npm run typecheck && npm run build
 
 落ちたときは、PR の Checks で `python` か `extension` を開き、落ちた手順のログを見て、手元で同じものを流して直します。ブランチの保護の設定など、くわしくは [docs/development/workflow.md](../development/workflow.md) の「6. CI」にあります。
 
+## 触れるデモ
+
+見本の記録を 1 段ずつ進められるページと、拡張の本物の画面を、1 つのフォルダにまとめて作れます。Claude は呼ばないので、利用料はかかりません。
+
+```bash
+cd vscode && npm ci && npm run demo   # vscode/out/demo/ に index.html と screens/ ができる
+python -m http.server 8000 --bind 127.0.0.1 --directory out/demo   # http://127.0.0.1:8000/ で開く
+```
+
+中身は `tests/fixtures/showcase/` の見本の記録です。受け入れ基準が、設計書のテストの対応表・テスト先行の記録のどちらかに無いと、番号を言って止まります。
+
+Vercel に置くときは、このリポジトリを取り込むだけで作れるように、直下の `vercel.json` に入れ方・作り方・配るフォルダを書いてあります（Root Directory は変えません）。取り込むと、main への push で本番のページが、PR ごとに確認用のページが作り直されます。決めたことは [D0106](../decisions/D0106-demo-page.md) にあります。
+
 ## PR と issue
 
 PR と issue は、`.github/` のテンプレートに沿って書きます。PR を開くと本文に節が入り、issue は「不具合」か「機能の要望」の form で書けます（どちらにも当たらなければ白紙の issue で）。PR のタイトルはコミットの1行目と同じ形にして決定の記録の番号を後ろに付け、流れや依存の向きを示したいときは Mermaid の図を添えられます（任意）。秘密やユーザー名の入ったパスは書かないでください。決まりは [docs/development/workflow.md](../development/workflow.md) の「7. PR と issue」にあります。

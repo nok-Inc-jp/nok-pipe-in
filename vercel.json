@@ -1,0 +1,7 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "npm --prefix vscode ci",
+  "buildCommand": "npm --prefix vscode run demo",
+  "outputDirectory": "vscode/out/demo"
+}

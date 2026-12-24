@@ -40,7 +40,7 @@ This is the English entry page. The detailed guides under `docs/guide/` are writ
 ```bash
 # Copy the repository to your machine
 git clone https://github.com/nok-Inc-jp/nok-pipe-in.git
-cd pipe-in
+cd nok-pipe-in
 
 # Create a virtual environment
 python -m venv .venv

@@ -38,7 +38,7 @@ pipe-in は、要件メモから **要件定義 → 設計 → テスト先行 �
 ```bash
 # リポジトリを手元に写す
 git clone https://github.com/nok-Inc-jp/nok-pipe-in.git
-cd pipe-in
+cd nok-pipe-in
 
 # 仮想環境を作る
 python -m venv .venv
