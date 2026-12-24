@@ -187,7 +187,8 @@ pipe_in.usage
 | `vscode/src/domain/pipeModel.ts` | ドメイン | パイプのモデル |
 | `vscode/src/domain/pipeOrder.ts` | ドメイン | 段の順番（番号・`pipe.toml` の並び）を、つなぎと今までの順番から決める `settleOrder`（D0109） |
 | `vscode/src/domain/pipeLegacy.ts` | ドメイン | 前の版（左から右）で残した形を、上から下へ並べ直す `downward`（D0109） |
-| `vscode/src/domain/pipeView.ts` | ドメイン | 作業台の見える範囲：開いたときの `openView`・全体を見る `fitView`（D0109） |
+| `vscode/src/domain/pipeView.ts` | ドメイン | 作業台の見える範囲：開いたときの `openView`・全体を見る `fitView`（D0109）、見せ方を倍率で決める `zoomMode` と表示の `zoomText`、段・帯へ寄る `centerView`・`bandView`（D0110） |
+| `vscode/src/domain/pipeFar.ts` | ドメイン | 俯瞰の図の形：駅・名前の行・行き先の帯・太いケーブルの場所を決める `farMap`、帯に入る段の `bandsOf`（D0110） |
 | `vscode/src/domain/pipeWires.ts` | ドメイン | ケーブルの通り道と曲線 |
 | `vscode/src/domain/pipeLinks.ts` | ドメイン | 抜き差しと間に挟む |
 | `vscode/src/domain/pipeDrop.ts` | ドメイン | 離した点から差す先を決める |
@@ -243,7 +244,9 @@ pipe_in.usage
 | `vscode/src/view/shellHtml.ts` | 画面 | 上のバー、右の詳細、タブの枠組み |
 | `vscode/src/view/ganttHtml.ts` | 画面 | 時系列の SVG |
 | `vscode/src/view/staleMark.ts` | 画面 | 止まっているかもしれない印の共通部品：言葉・属性・時間の要素のほか、一覧の行と詳細が同じ「動いている行だけ」の判断を共有する `rowStaleAttrs` も持つ |
-| `vscode/src/view/blockCard.ts` | 画面 | 作業台のカードの中身（番号・種類・名前・注意の札）と、ケーブルの上の「人の確認」の置き場所（D0109） |
+| `vscode/src/view/blockCard.ts` | 画面 | 作業台のカードの中身（番号・種類・名前・注意の札）と、ケーブルの上の「人の確認」の置き場所（D0109）。寄ったときの、字を置く四角 `nearBox`・頼む文の行の数 `askLines`・差し口の名前 `portNames`（D0110） |
+| `vscode/src/view/blockShape.ts` | 画面 | ブロックの形の外形・中の余白・アイコンと、棚と俯瞰で使う小さな形 `tokenInner`・`tokenSvg`（D0110） |
+| `vscode/src/view/farSvg.ts` | 画面 | 俯瞰の図の SVG（`farMap` の形を描くだけ。D0110） |
 | `vscode/src/view/frameStyle.ts` | 画面 | 並列の枠の色の定数 `frameStyle.ts`（`PAR_COLOR` だけ）。作業台 `pipeEditorHtml.ts` と実行パネルの図 `panelHtml.ts` が同じ値を読む |
 | `vscode/src/view/artifactsHtml.ts` | 画面 | タブ「成果物」の左の一覧と右のプレビュー |
 | `vscode/src/view/toolsHtml.ts` | 画面 | タブ「エージェント・スキル」の表と案内と空の文 |

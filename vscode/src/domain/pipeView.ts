@@ -1,4 +1,4 @@
-// 図のどこを、どの倍率で見せるか（D0109）。縦に長いパイプでも字が読める大きさで開く。純粋な関数だけ。
+// 図のどこを、どの倍率で、どの見せ方で見せるか（D0109・D0110）。縦に長いパイプでも字が読める大きさで開く。純粋な関数だけ。
 import { END } from './pipeModel.ts';
 import type { PipeModel, Rect } from './pipeModel.ts';
 import { blockRect } from './pipeWires.ts';
@@ -24,6 +24,16 @@ export function boundsOf(m: PipeModel, wires: readonly Wire[]): Rect {
   return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
 }
 
+/** 見せ方：引くと俯瞰（路線図）、ふだんは縦の流れ、寄ると中身まで（D0110） */
+export type ZoomMode = 'far' | 'mid' | 'near';
+/** この % から（70）この % まで（130）が「ふだん」 */
+const MID = { from: 70, to: 130 };
+const ZOOM_LABEL: Record<ZoomMode, string> = { far: '俯瞰', mid: 'ふだん', near: '寄る' };
+/** 画面に出す % で決める（「70%・俯瞰」のような、数字と見せ方の食い違いを出さない） */
+const percent = (z: number): number => Math.round(z * 100);
+export const zoomMode = (z: number): ZoomMode => (percent(z) < MID.from ? 'far' : percent(z) > MID.to ? 'near' : 'mid');
+export const zoomText = (z: number): string => `${percent(z)}%・${ZOOM_LABEL[zoomMode(z)]}`;
+
 /** 横は真ん中、縦は上から（読み始める所を、いつも同じ高さにする） */
 const placed = (b: Rect, a: Size, z: number): View => ({ x: a.w / 2 - (b.x + b.w / 2) * z, y: PAD - b.y * z, z });
 const scaleFor = (b: Rect, a: Size): number => Math.min(1, (a.w - 2 * PAD) / b.w, (a.h - 2 * PAD) / b.h);
@@ -46,4 +56,14 @@ export function openView(b: Rect, start: Rect, a: Size): View {
 export function reveal(v: View, r: Rect, a: Size): View {
   const shift = (from: number, size: number, room: number): number => (from < PAD ? PAD - from : from + size > room - PAD ? Math.max(PAD - from, room - PAD - from - size) : 0);
   return { x: v.x + shift(r.x * v.z + v.x, r.w * v.z, a.w), y: v.y + shift(r.y * v.z + v.y, r.h * v.z, a.h), z: v.z };
+}
+
+/** 段の真ん中を、100% で面の真ん中に出す（俯瞰の駅を続けて 2 回押したとき） */
+export const centerView = (r: Rect, a: Size): View => ({ x: a.w / 2 - (r.x + r.w / 2), y: a.h / 2 - (r.y + r.h / 2), z: 1 });
+
+/** 行き先の帯に寄る：まるごと入る大きさ（「ふだん」の中だけ）。入らなければ 100% で、上の端から */
+export function bandView(r: Rect, a: Size): View {
+  const z = scaleFor(r, a);
+  if (z >= MID.from / 100) return placed(r, a, z);
+  return { x: r.w + 2 * PAD <= a.w ? a.w / 2 - (r.x + r.w / 2) : PAD - r.x, y: PAD - r.y, z: 1 };
 }

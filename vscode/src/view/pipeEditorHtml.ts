@@ -54,7 +54,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .btn.primary { background: var(--vscode-button-background); color: var(--vscode-button-foreground); }
 .btn.primary:hover { background: var(--vscode-button-hoverBackground); }
 .btn.small { padding: 1px 8px; font-size: 12px; }
-.zoom { font-family: var(--mono); font-size: 12px; min-width: 44px; text-align: center; }
+.zoom { font-family: var(--mono); font-size: 12px; min-width: 92px; text-align: center; white-space: nowrap; }
 .work { display: grid; grid-template-columns: 92px minmax(0, 1fr) 420px; grid-template-rows: auto minmax(0, 1fr); column-gap: 8px; row-gap: 0; min-height: 0; }
 .work > .shelf, .work > .stage-area, .work > .side { grid-row: 2; }
 /* 外で書き換わったときの帯（D0065）。隠れているあいだは高さを取らない */
@@ -114,6 +114,47 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .node.sel > svg.shape .sh { fill: var(--sel); stroke-width: 2.6; }
 .node.drop > svg.shape .sh { stroke: var(--route); stroke-width: 3; }
 .frame.drop { border-color: var(--route); }
+/* 見せ方の切り替え（D0110）：引くと俯瞰の図、寄るとカードに中身を足す。うすく重ねて替える */
+.world, .far { transition: opacity .18s, visibility .18s; }
+.far { position: absolute; left: 0; top: 0; overflow: visible; transform-origin: 0 0; }
+.stage-area[data-zoom="far"] > .world, .stage-area:not([data-zoom="far"]) > .far { opacity: 0; visibility: hidden; pointer-events: none; }
+.stage-area[data-zoom="far"] { cursor: grab; }
+.far .nm { fill: var(--ink); font-family: var(--sans); font-size: 15px; font-weight: 700; paint-order: stroke; stroke: var(--paper); stroke-width: 3px; stroke-linejoin: round; }
+.far .band-name { fill: var(--ink); font-family: var(--sans); font-size: 20px; font-weight: 700; }
+.far .wire { stroke-width: calc(8px * var(--thin, 1)); } .far .cable-out { stroke-width: calc(10px * var(--thin, 1)); } .far .wire.return { stroke-width: 2.5; stroke-dasharray: 7 5; }
+.far-arrow { fill: var(--return); }
+.band { fill: color-mix(in srgb, var(--route) 12%, transparent); stroke: var(--route); stroke-width: 1.4; }
+.band-tag { cursor: pointer; } .band-tag .bg { fill: var(--panel); stroke: var(--route); stroke-width: 2; } .band-tag:hover .bg { fill: var(--sel); }
+.far-frame { fill: color-mix(in srgb, var(--par) 10%, transparent); stroke: var(--par); stroke-width: 2; }
+.far-st { cursor: pointer; } .far-st .hit { fill: transparent; }
+.far-st .sh { fill: var(--panel); stroke: var(--ink); stroke-width: 1.6; vector-effect: non-scaling-stroke; } .far-st .sh.hollow { fill: none; stroke-width: 1.2; }
+.far-st:hover .sh.thick { stroke-width: 2.6; } .far-st.sel .sh.thick { fill: var(--sel); stroke: var(--vscode-focusBorder); stroke-width: 3; }
+.tk.k-research { color: var(--k-research); } .tk.k-agent { color: var(--k-agent); } .tk.k-docs { color: var(--k-docs); } .tk.k-tests { color: var(--k-tests); }
+.tk.k-code { color: var(--k-code); } .tk.k-verify { color: var(--k-verify); } .tk.k-branch { color: var(--k-branch); } .tk.k-outside { color: var(--k-outside); }
+.far-term .bg { fill: var(--ink); } .far-term .nm { fill: var(--paper); stroke: none; }
+.far-tag { pointer-events: none; } .far-tag text { fill: var(--ink); font-family: var(--sans); font-size: 13px; font-weight: 600; }
+.far-tag .bg { fill: var(--panel); stroke: var(--route); stroke-width: 1.4; } .far-tag.review .bg { stroke: var(--todo); } .far-tag.par .bg { stroke: var(--par); }
+/* 寄ったとき：字は 100% と同じ大きさのまま（図の拡大を打ち消す）、空いた所に頼む文・成果物の名前・差し口の名前を足す */
+.node .ask, .node .out { display: none; }
+[data-zoom="near"] .node:not(.term) .body { transform: scale(calc(1 / var(--z, 1))); transform-origin: 0 0; grid-template-rows: 20px 24px auto; }
+[data-zoom="near"] .node .out { display: block; flex: 0 1 auto; min-width: 40px; margin-left: auto; font-family: var(--mono); font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-zoom="near"] .node .ask { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; grid-column: 2; font-size: 13px; line-height: 17px; color: var(--muted); overflow: hidden; overflow-wrap: anywhere; }
+[data-zoom="near"] .node[data-lines="2"] .ask { -webkit-line-clamp: 2; }
+[data-zoom="near"] .node.sel .ask, [data-zoom="near"] .node.sel .out { color: var(--ink); }
+/* ひし形は横が狭いので、行ごとに真ん中へ寄せる */
+[data-zoom="near"] .node.diamond .body { display: flex; flex-wrap: wrap; justify-content: center; align-content: center; column-gap: 8px; }
+[data-zoom="near"] .node.diamond .head { flex: 0 0 100%; } [data-zoom="near"] .node.diamond .ico { order: 1; } [data-zoom="near"] .node.diamond .lb { order: 2; max-width: calc(100% - 32px); }
+[data-zoom="near"] .node.diamond .out { margin-left: 0; } [data-zoom="near"] .node.diamond .ask { order: 3; flex: 0 0 100%; padding: 0 max(0px, calc(50% - 5.5em)); text-align: center; }
+[data-zoom="near"] .tag > g, [data-zoom="near"] .pname > text { transform: scale(calc(1 / var(--z, 1))); }
+[data-zoom="near"] .frame > .ftab { transform: scale(calc(1 / var(--z, 1))); transform-origin: 0 50%; }
+.pname { display: none; pointer-events: none; } [data-zoom="near"] .pname { display: inline; }
+.pname text { fill: var(--ink); font-family: var(--sans); font-size: 14px; font-weight: 600; paint-order: stroke; stroke: var(--paper); stroke-width: 3px; stroke-linejoin: round; }
+[data-zoom="near"] .node .ask, [data-zoom="near"] .node .out, [data-zoom="near"] .pname { animation: near-in .18s ease-out; }
+@keyframes near-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .world, .far { transition: none; }
+  [data-zoom="near"] .node .ask, [data-zoom="near"] .node .out, [data-zoom="near"] .pname { animation: none; }
+}
 /* カード：1 行目に番号・種類・注意の札、2 行目に名前（D0109）。100% で読める大きさにし、入りきらない字は末尾を「…」にする */
 .node .body { position: absolute; z-index: 2; display: grid; grid-template-columns: 26px minmax(0, 1fr); grid-template-rows: 20px 24px; column-gap: 8px; align-content: center; }
 .node .ico { grid-row: 1 / 3; align-self: center; width: 26px; height: 26px; border-radius: 4px; display: grid; place-items: center; color: var(--paper); }
@@ -301,7 +342,7 @@ export function renderPipeEditorHtml(o: PipeEditorHtmlOptions): string {
   <span class="path" id="pipe-path"></span>
   <span class="spacer"></span>
   <button type="button" class="btn" id="zoom-out" aria-label="縮小">−</button>
-  <span class="zoom" id="zoom">100%</span>
+  <span class="zoom" id="zoom">100%・ふだん</span>
   <button type="button" class="btn" id="zoom-in" aria-label="拡大">＋</button>
   <button type="button" class="btn" id="fit">全体を見る</button>
   <button type="button" class="btn" id="arrange">自動で並べる</button>
@@ -311,6 +352,7 @@ export function renderPipeEditorHtml(o: PipeEditorHtmlOptions): string {
   <div class="ext-banner" id="ext-banner" role="alert" hidden></div>
   <nav class="shelf" id="shelf" aria-label="ブロックの棚"><h2>ブロック</h2></nav>
   <section class="stage-area" id="area" aria-label="路線図">
+    <svg class="far" id="far" width="1" height="1"></svg>
     <div class="world" id="world"></div>
     <div class="legend" aria-hidden="true"><span><b>ケーブルの色</b></span><span><i class="ln"></i>次の段</span><span><i class="lr"></i>分岐</span><span><i class="lx"></i>差し戻し</span></div>
     <div class="toast" id="toast">読み込んでいます…</div>
