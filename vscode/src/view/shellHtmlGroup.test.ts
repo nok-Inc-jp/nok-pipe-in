@@ -270,6 +270,9 @@ test('D0063-AC-12: パネルのスクリプトは段のログの選びを変数�
   assert.deepEqual([...new Set(types)].sort(), ['openArtifact', 'openDisplaySettings', 'ready', 'reply', 'selectRun']);
 });
 
-test('D0063-AC-12: パネルのスクリプトは保存の道（workspaceState・getState・setState・localStorage など）を使わない。今のまま通る。守る', () => {
-  assert.deepEqual(findStorage(PANEL_SCRIPT), []);
+test('D0063-AC-12（D0111 で直した：画面とタブを残す getState・setState だけを許す）: 段のログの選びは残さない。ほかの保存の道（workspaceState・localStorage など）は使わない', () => {
+  assert.deepEqual([...new Set(findStorage(PANEL_SCRIPT))].sort(), ['getState', 'setState']);
+  const saved = /vscode\.setState\(\{([\s\S]*?)\}\);/.exec(PANEL_SCRIPT);
+  assert.ok(saved, '残す値を、1 か所に書いている');
+  assert.doesNotMatch(saved[1]!, /picked/i);
 });

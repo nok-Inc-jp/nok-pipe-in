@@ -224,13 +224,14 @@ const runningNext = live.runningNext;
 
 // 実行の一覧のページ（D0019）：4つの見本の記録から、一時フォルダの中に置き場所の木（主の checkout＋2つの worktree＋archive）を組み立て、
 // 拡張の本物の読み取りと組み立てで読む。「今」は確認待ちの見本の待ち始めから WAITING_SEC 秒後。一時フォルダは読み終えたら消す。
-async function runsPageHtml(kind: 'runs' | 'runs-omitted', theme: Theme): Promise<string> {
+// entry は同じ木を、入口（実行の一覧の画面）から始める（D0111）
+async function runsPageHtml(kind: 'runs' | 'runs-omitted' | 'entry', theme: Theme): Promise<string> {
   return inTempDir('runs', async (dest) => {
-    const { workspace } = await (kind === 'runs' ? buildRunsTree(dest) : buildOmittedTree(dest));
+    const { workspace } = await (kind === 'runs-omitted' ? buildOmittedTree(dest) : buildRunsTree(dest, { lastVerdictFails: kind === 'entry' }));
     const since = await startOfLiveness(WAITING_DIR);
     if (since === null) throw new Error('確認待ちの見本に待ち始めの時刻がありません');
     const entries = await readRunsView(workspace, previewClock(since, WAITING_SEC));
-    return panelRunsPreviewHtml(entries, theme, { staleAfterSec: STALE_AFTER_SEC });
+    return panelRunsPreviewHtml(entries, theme, { staleAfterSec: STALE_AFTER_SEC, start: kind === 'entry' ? 'entry' : 'run' });
   });
 }
 
@@ -242,7 +243,7 @@ for (const [page, theme] of PANEL_PAGES) {
     writeFileSync(path.join(OUT, `${page}.html`), await inTempDir('display', (dest) => displayPageHtml(dest, displayKind, theme)), 'utf8');
     continue;
   }
-  if (kind === 'runs' || kind === 'runs-omitted') {
+  if (kind === 'runs' || kind === 'runs-omitted' || kind === 'entry') {
     writeFileSync(path.join(OUT, `${page}.html`), await runsPageHtml(kind, theme), 'utf8');
     continue;
   }

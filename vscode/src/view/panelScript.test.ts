@@ -15,7 +15,12 @@ import { oneSendBackView, showcaseView } from '../test/reasonFixtures.ts';
 
 const NONCE = 'TESTNONCE';
 // D0019: 実行を選ぶボタン（RunPicker）は実行の一覧（RunListView）に置き換わった。期待する動きは変えない
-const boot = (view: PipelineView, list?: RunListView): PanelHarness => bootPanel(renderPanelHtml(view, NONCE, list));
+/** 「図と出力」のタブを開いた状態から始める（D0111 から、初めに見えるのは「いま」） */
+const onDiagram = (h: PanelHarness): PanelHarness => {
+  h.doc.querySelector('button[data-detail-tab="diagram"]')!.dispatch('click');
+  return h;
+};
+const boot = (view: PipelineView, list?: RunListView): PanelHarness => onDiagram(bootPanel(renderPanelHtml(view, NONCE, list)));
 const body = (view: PipelineView): string => renderViewBody(view);
 
 const SECTION_IDS = ['implement', 'verdict', 'review:requirements'];
@@ -211,8 +216,8 @@ test('D0016-AC-21: 選べる節にフォーカスがあるとき render で節�
   key(before, 'Enter');
   h.send({ type: 'render', html: body(showcaseView()) });
   const after = h.node('implement');
-  assert.notEqual(after, before, '節は作り直されている');
-  assert.equal(h.doc.activeElement, after);
+  assert.ok(after !== before, '節は作り直されている');
+  assert.ok(h.doc.activeElement === after, 'フォーカスが同じ節に戻る');
 });
 
 test('D0016-AC-21: フォーカスが選べる節に無いとき、render でフォーカスを奪わない', () => {

@@ -1,4 +1,4 @@
-// 確認待ちの帯（黄の知らせ）の出し分けと、返事の部分の HTML（D0079・AC-35 の単独表示・39・40・41・58）。
+// 確認待ちの返事の部分（D0111 で、黄の帯からタブ「いま」の文書の下へ移した）の出し分けと HTML（D0079・AC-35 の単独表示・39・40・41・58）。
 // 帯は記録の種類で変わる：印あり＝承認・修正を依頼・中止のボタン、driver なし＋pending_review＝pipe-in --review（--pause で止めた SDK の実行）、
 // pipe-dev＝record review と /pipe-in --artifact、pipe-chat＝pipe-in-gen chat review、印も pending_review も無く waiting＝「次を待っている」。
 // 項目 reply・hasDriver・pausePipe（図の状態）はまだ型に無いので、記録の状態から本物の buildPipelineView で作る。
@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WAITING_MESSAGE } from '../domain/pipelineView.ts';
 import type { PipelineView } from '../domain/pipelineView.ts';
-import { renderReplyNotice, replyRefusalText } from './replyHtml.ts';
+import { renderReplyActions, replyRefusalText } from './replyHtml.ts';
 import { renderViewBody } from './panelHtml.ts';
 import { statusBarLabel } from './statusBar.ts';
 import { withoutComments } from '../test/sourceText.ts';
@@ -20,9 +20,9 @@ import { stageRunEntry } from '../test/fixtures.ts';
 
 const HERE_DIR = path.dirname(fileURLToPath(import.meta.url));
 
-/** 黄の知らせ（class="notice" の要素。止まっているかもの知らせは class="notice stale-notice" なので別）を、入れ子の div も含めて取り出す。無ければ null */
+/** タブ「いま」の返事の部分（class="now-actions" の要素。ボタンか、答え方の案内）を、入れ子の div も含めて取り出す。無ければ null */
 function noticeOf(html: string): string | null {
-  const start = html.search(/<div class="notice"[ >]/);
+  const start = html.search(/<div class="now-actions"[ >]/);
   if (start < 0) return null;
   let depth = 0;
   for (const m of html.slice(start).matchAll(/<div\b|<\/div>/g)) {
@@ -33,9 +33,10 @@ function noticeOf(html: string): string | null {
 }
 const bodyOf = (view: PipelineView): string => renderViewBody(view);
 const notice = (view: PipelineView): string => {
-  const n = noticeOf(bodyOf(view));
-  assert.ok(n !== null, '確認待ちの知らせが出ている');
-  return n;
+  const body = bodyOf(view);
+  assert.ok(noticeOf(body) !== null, '返事の部分が出ている');
+  // 見出し（どの段の確認か）・文書・返事の部分
+  return /<section class="now-main">([\s\S]*?)<\/section>/.exec(body)![1]!;
 };
 const plain = (html: string): string => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 const buttons = (html: string): string[] => [...html.matchAll(/data-reply="([^"]+)"/g)].map((m) => m[1]!);
@@ -52,8 +53,8 @@ const isHidden = (tag: string): boolean => /\shidden(?=[\s>=])/.test(tag);
 test('D0079-AC-39: 印あり：どの段の確認待ちか・確認する文書・「承認」「修正を依頼」「中止」の 3 つのボタンが出て、「次を待っている」は出ない', () => {
   const view = replyView();
   const text = plain(notice(view));
-  assert.match(text, /要件定義の確認を待っている/);
-  assert.match(text, /01_requirements\.md/);
+  assert.match(text, /要件定義の文書を確かめてください/);
+  assert.match(notice(view), /01_requirements\.md/);
   assert.ok(text.includes('承認') && text.includes('修正を依頼') && text.includes('中止'));
   assert.ok(!bodyOf(view).includes(WAITING_MESSAGE), '「次を待っている」は出ない');
   assert.deepEqual(buttons(notice(view)).slice(0, 3), ['approve', 'revise-open', 'quit-open']);
@@ -61,7 +62,7 @@ test('D0079-AC-39: 印あり：どの段の確認待ちか・確認する文書�
 
 test('D0079-AC-39: 印あり（パイプ）：パイプの段の表示名と成果物の名前の確認待ちになる', () => {
   const text = plain(notice(replyView({ pipe: 'reply-pipe' })));
-  assert.match(text, /ソースの調査の確認を待っている/);
+  assert.match(text, /ソースの調査の文書を確かめてください/);
   assert.match(text, /01_survey\.md/);
 });
 
@@ -108,15 +109,16 @@ test('D0079-AC-39: 印があっても条件を崩した記録（driver あり・
 
 // ---- 返事の部分の HTML の約束（パネルのスクリプトが読む）。AC-39・42 の支え ----
 
-test('D0079-AC-39: renderReplyNotice は印のある図の帯の返事の部分を返し、印の無い図では空', () => {
-  assert.notEqual(renderReplyNotice(replyView()), '');
-  assert.equal(renderReplyNotice(replyView({ mark: null })), '');
-  assert.equal(renderReplyNotice(replyView({ mark: null, pendingReview: pending() })), '');
+test('D0079-AC-39: renderReplyActions は印のある図の返事の部分を返し、印の無い図では空', () => {
+  const approve = '承認して設計へ進む';
+  assert.match(renderReplyActions(replyView(), approve), /data-reply="approve">承認して設計へ進む</);
+  assert.equal(renderReplyActions(replyView({ mark: null }), approve), '');
+  assert.equal(renderReplyActions(replyView({ mark: null, pendingReview: pending() }), approve), '');
 });
 
 test('D0079-AC-42: 帯は識別子・送ったか・30 秒たったかを data-reply-id・data-reply-sent・data-reply-stalled に持つ（スクリプトが描き直しをまたいで読む）', () => {
   const n = notice(replyView());
-  const head = /<div class="notice"[^>]*>/.exec(n)![0];
+  const head = /<div class="now-actions"[^>]*>/.exec(n)![0];
   assert.match(head, new RegExp(`data-reply-id="${MARK_ID}"`));
   assert.match(head, /data-reply-sent="0"/);
   assert.match(head, /data-reply-stalled="0"/);
@@ -143,7 +145,7 @@ test('D0079-AC-42: 最初の枠に承認・修正を依頼・中止、修正の�
 test('D0079-AC-42: 送った（返事のファイルが有る）図では、choose・revise・confirm が隠れ、「送りました（pipe-in が読むのを待っています）」が 1 か所だけ見える', () => {
   const now = Date.UTC(2026, 9, 17, 10, 0, 40);
   const n = notice(replyView({ replyFile: { mtimeMs: now - 5_000 } }));
-  assert.match(/<div class="notice"[^>]*>/.exec(n)![0], /data-reply-sent="1"/);
+  assert.match(/<div class="now-actions"[^>]*>/.exec(n)![0], /data-reply-sent="1"/);
   for (const pane of ['choose', 'revise', 'confirm']) assert.equal(isHidden(paneTag(n, pane)), true, pane);
   assert.equal(isHidden(paneTag(n, 'sent')), false);
   assert.equal(n.split('送りました（pipe-in が読むのを待っています）').length - 1, 1, '同じ文を 2 か所に出さない');

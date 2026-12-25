@@ -44,7 +44,7 @@ const squash = (text: string): string => text.replace(/\s+/g, '');
 const attrOf = (tag: string, name: string): string | undefined => new RegExp(`(?:^|\\s)${name}="([^"]*)"`).exec(tag)?.[1];
 
 /** 印の属性・印の要素のどれか（本体の HTML にだけ使う。CSS の文字は含まない） */
-const MARK_RE = /data-quiet|data-stale-after|node-stale|run-stale|stale-badge|stale-notice|g-stalled|g-calm|run-foot/;
+const MARK_RE = /data-quiet|data-stale-after|node-stale|tk-stale|run-stale|stale-badge|stale-notice|g-stalled|g-calm|run-foot/;
 
 // ---- 入れ子の要素を取り出す ----
 
@@ -88,6 +88,9 @@ function kindOf(tag: string): string {
   if (name === 'g' && cls.includes('node')) return 'node';
   // D0102 で直した：止まっているかもの印は、入る矢印（line.edge）から玉（line.train）へ移った（D0021-AC-54）
   if (name === 'line' && cls.includes('train')) return 'train';
+  // D0111 で足した：道のりの駅と、入口の行
+  if (name === 'li' && cls.includes('tk-item')) return 'stop';
+  if (name === 'button' && cls.includes('entry-row')) return 'entry';
   if (name === 'button' && cls.includes('run-row')) return 'row';
   if (name === 'span' && cls.includes('stale-badge')) return 'badge';
   if (name === 'div' && cls.includes('stale-notice')) return 'notice';
@@ -96,24 +99,26 @@ function kindOf(tag: string): string {
 }
 const quietKinds = (out: string): string[] => quietTags(out).map(kindOf).sort();
 // D0102 で直した：6 か所のうち「入る矢印（edge）」が「玉（train）」に替わった（残りの 5 か所はそのまま）
-const SIX = ['badge', 'gantt', 'node', 'notice', 'row', 'train'];
+// D0111 で直した：道のりの駅と玉・入口の行の 3 か所が増えて、9 か所になった
+const PLACES = ['badge', 'entry', 'gantt', 'node', 'notice', 'row', 'stop', 'train', 'train'];
 
 // ---- AC-11：6 つの面に印の属性が出る ----
 
-test('D0021-AC-11（D0102 で直した：入る矢印を玉に）: 印の対象の動いている実行の HTML に、節・玉・一覧の行・バッジ・知らせ・時系列の行の 6 か所へ data-quiet・data-stale-after が出る', () => {
+test('D0021-AC-11（D0102 で直した：入る矢印を玉に）: 印の対象の動いている実行の HTML に、節・玉・一覧の行・バッジ・知らせ・時系列の行・道のりの駅と玉・入口の行へ data-quiet・data-stale-after が出る', () => {
   const out = bodyOf(staleParts(staleSnapshot()));
-  assert.deepEqual(quietKinds(out), SIX);
+  assert.deepEqual(quietKinds(out), PLACES);
   for (const tag of quietTags(out)) {
     assert.equal(attrOf(tag, 'data-quiet'), '612', kindOf(tag));
     assert.equal(attrOf(tag, 'data-stale-after'), '600', kindOf(tag));
   }
-  assert.equal(count(out, /\sdata-stale-after=/g), 6, 'data-stale-after も同じ 6 か所');
+  assert.equal(count(out, /\sdata-stale-after=/g), PLACES.length, 'data-stale-after も同じ所');
 });
 
 test('D0021-AC-11: 各面に印の要素（node-stale・run-stale・stale-badge・stale-notice・g-stalled）が出る', () => {
   const out = bodyOf(staleParts(staleSnapshot()));
   assert.equal(allEl(out, 'text', 'node-stale').length, 1, '図の節');
-  assert.equal(allEl(out, 'span', 'run-stale').length, 1, '一覧の行');
+  assert.equal(allEl(out, 'span', 'run-stale').length, 2, '一覧の行と入口の行');
+  assert.equal(allEl(out, 'span', 'tk-stale').length, 1, '道のりの駅');
   assert.equal(allEl(out, 'span', 'stale-badge').length, 1, '詳細のバッジ');
   assert.equal(allEl(out, 'div', 'stale-notice').length, 1, '詳細の知らせ');
   assert.equal(allEl(out, 'span', 'g-stalled').length, 1, '時系列の帯');
@@ -121,7 +126,7 @@ test('D0021-AC-11: 各面に印の要素（node-stale・run-stale・stale-badge�
 
 test('D0021-AC-11: HTML は最初は is-stale を持たない（付けるのはパネルのスクリプト）', () => {
   const out = bodyOf(staleParts(staleSnapshot()));
-  assert.equal(quietKinds(out).length, 6, '前提：印がある');
+  assert.equal(quietKinds(out).length, PLACES.length, '前提：印がある');
   assert.doesNotMatch(out, /is-stale/);
 });
 
@@ -134,14 +139,14 @@ const NULL_CASES: readonly (readonly [string, () => WorkDirSnapshot])[] = [
 
 for (const [label, make] of NULL_CASES) {
   test(`D0021-AC-11: ${label}では quietSec が null で、どの面にも data-quiet も印の要素も出ない（対照：動いている写しには出る）`, () => {
-    assert.deepEqual(quietKinds(bodyOf(staleParts(staleSnapshot()))), SIX, '対照：出る');
+    assert.deepEqual(quietKinds(bodyOf(staleParts(staleSnapshot()))), PLACES, '対照：出る');
     assert.doesNotMatch(bodyOf(staleParts(make())), MARK_RE);
   });
 }
 
 test('D0021-AC-11: 目安が「印なし」（null・渡さない）のときは、印の対象の実行でも、どの面にも属性も印の要素も出ず、今までの HTML と同じ', () => {
   const p = staleParts(staleSnapshot());
-  assert.deepEqual(quietKinds(bodyOf(p)), SIX, '対照：目安があれば出る');
+  assert.deepEqual(quietKinds(bodyOf(p)), PLACES, '対照：目安があれば出る');
   const without = renderViewBody(p.view, p.list);
   assert.doesNotMatch(without, MARK_RE);
   assert.equal(bodyOf(p, null), without);
@@ -155,7 +160,7 @@ test('D0021-AC-11: 目安が「印なし」（null・渡さない）のときは
 test('D0021-AC-12: 同じ記録・同じ「今」・同じ目安なら、同じ HTML になる（時計を読まない）', () => {
   const a = staleParts(staleSnapshot());
   const b = staleParts(staleSnapshot());
-  assert.equal(quietKinds(bodyOf(a)).length, 6, '前提：data-quiet が出ている');
+  assert.equal(quietKinds(bodyOf(a)).length, PLACES.length, '前提：data-quiet が出ている');
   assert.equal(bodyOf(a), bodyOf(b));
   assert.equal(pageOf(a), pageOf(b));
 });
@@ -218,7 +223,7 @@ test('D0021-AC-45: 1 つでも目安より新しい（100 秒前）ログがあ�
 
 for (const final of FINAL_VALUES) {
   test(`D0021-AC-46: final が ${final} の run に、結果の行が無い途中のログが残っていても、どの面にも data-quiet も印の要素も出ない（対照：final を外すと出る）`, () => {
-    assert.equal(quietKinds(bodyOf(staleParts(staleSnapshot()))).length, 6, '対照：final の無い同じ写しには出る');
+    assert.equal(quietKinds(bodyOf(staleParts(staleSnapshot()))).length, PLACES.length, '対照：final の無い同じ写しには出る');
     assert.doesNotMatch(bodyOf(staleParts(staleSnapshot({ final }))), MARK_RE);
   });
 }
@@ -226,7 +231,7 @@ for (const final of FINAL_VALUES) {
 // ---- AC-47：前の実行（archive/）には出ない ----
 
 test('D0021-AC-47: 前の実行（previous: true）の写しは、final が無く動いているログに更新時刻があっても、どの面にも印が出ない（対照：previous を外すと出る）', () => {
-  assert.equal(quietKinds(bodyOf(staleParts(staleSnapshot()))).length, 6, '対照：previous を外すと出る');
+  assert.equal(quietKinds(bodyOf(staleParts(staleSnapshot()))).length, PLACES.length, '対照：previous を外すと出る');
   const out = bodyOf(staleParts(withPrevious(staleSnapshot())));
   assert.doesNotMatch(out, MARK_RE);
 });
@@ -248,7 +253,7 @@ test('D0021-AC-48: 更新時刻が 1980 年のログでも、印の基準は 604
 
 for (const kind of BROKEN_STATE_KINDS) {
   test(`D0021-AC-49: state.json が ${kind} の run は、動いているログに更新時刻があっても、どの面にも data-quiet も印の要素も出ない（対照：state.json を正しい記録にすると出る）`, () => {
-    assert.equal(quietKinds(bodyOf(staleParts(staleSnapshot()))).length, 6, '対照：正しい state.json なら出る');
+    assert.equal(quietKinds(bodyOf(staleParts(staleSnapshot()))).length, PLACES.length, '対照：正しい state.json なら出る');
     assert.doesNotMatch(bodyOf(staleParts(brokenStateSnapshot(kind))), MARK_RE);
   });
 }

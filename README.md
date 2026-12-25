@@ -11,7 +11,7 @@ pipe-in は、要件メモから **要件定義 → 設計 → テスト先行 �
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/run-panel-dark.png">
-  <img src="docs/assets/run-panel-light.png" alt="VSCode の実行パネル。左に実行の一覧（確認待ち・動いている・終わった）、右に選んだ実行の詳細：開発フローの段の図（修正の依頼1回・差し戻し1回）、出力、段の実行ごとの時系列" width="900">
+  <img src="docs/assets/run-panel-light.png" alt="VSCode の実行パネル。左に実行の一覧（確認待ち・動いている・終わった）、右に選んだ実行の詳細：段の道のり（差し戻し1回）、結果と最後の文書、かかった時間" width="900">
 </picture>
 
 <sub>VSCode の拡張のパネル。見本の記録（数字は見本）を拡張の本物の画面で写したもの。</sub>
@@ -76,7 +76,7 @@ Claude Code の会話から `/pipe-in --artifact <要件メモ>` で流すと、
   <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/assets/vscode-run-dark.png">
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/vscode-run-light.png">
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/vscode-usage-dark.gif">
-  <img src="docs/assets/vscode-usage-light.gif" alt="使い方の動画。VSCode で「実行を見る」パネルを開いたまま、下のターミナルで pipe-in に要件メモを渡して流す。要件定義の確認の画面で修正を依頼してから承認し、設計・テスト先行も承認すると、実装・検証（不合格で 1 回差し戻し）と進んで合格で終わる。そのあいだ、パネルの段の図・時系列・実行の一覧と、下のステータスバーが進み具合に合わせて変わる" width="900">
+  <img src="docs/assets/vscode-usage-light.gif" alt="使い方の動画。VSCode で「実行を見る」パネルを開いたまま、下のターミナルで pipe-in に要件メモを渡して流す。要件定義の確認では、パネルで文書を読み、パネルのボタンで修正を依頼してから承認し、設計・テスト先行も承認すると、実装・検証（不合格で 1 回差し戻し）と進んで合格で終わる。そのあいだ、パネルの段の道のり・かかった時間・実行の一覧と、下のステータスバーが進み具合に合わせて変わる" width="900">
 </picture>
 
 <sub>使い方の動画（約 40 秒）：「実行を見る」を開いておき、ターミナルで開発フローを流して、確認の画面に答えながら進めたところ。SDK の代わりに見本の返事を返す偽物で流しています（数字は見本）。</sub>

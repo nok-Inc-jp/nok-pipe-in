@@ -47,10 +47,12 @@ function spanInner(text: string, open: string): string {
   }
   assert.fail(`${open} の閉じ </span> が無い`);
 }
-/** 行の 2 行目（パイプ名 · ブランチ · … · 状態 · 今の段）の文字。run-sub の span の中だけ */
+/** 行の 2 行目（いまの段か結果・失敗の跡・別の worktree・前の実行。D0111 で 3 行から 2 行にした）の文字。run-sub の span の中だけ */
 const subOf = (r: string): string => plain(spanInner(r, 'class="run-sub">'));
-/** 行の 1 行目の右側（待ち時間か経過・日付）。run-sub の前まで */
-const rightOf = (r: string): string => between(r, 'class="run-right"', 'class="run-sub"');
+/** 行の 1 行目の右側（待ち時間・経過・日付のどれか 1 つ）。run-sub の前まで */
+const rightOf = (r: string): string => between(r, 'class="run-time"', 'class="run-sub"');
+// 状態のタブと件数は、D0111 で入口（entryHtml.ts）へ移した
+const entry = async (list: ReturnType<typeof listView>): Promise<string> => (await import('./entryHtml.ts')).renderEntry(list);
 const groupKeys = (out: string): string[] => [...out.matchAll(/<section class="run-group" data-group="([^"]+)"/g)].map((m) => m[1]!);
 
 // ---- AC-43：一覧は run が 0・1・2 つ以上のどれでも出る ----
@@ -61,7 +63,7 @@ test('D0019-AC-43: 行が 0 のとき、一覧は出て「実行がありませ�
   assert.doesNotMatch(out.match(/<p class="run-none"[^>]*>/)![0], /hidden/, '0 件のときは見える');
   assert.deepEqual(groupKeys(out), []);
   assert.equal(count(out, /data-run="/g), 0);
-  const counts = [...out.matchAll(/<span class="count">(\d+)<\/span>/g)].map((m) => m[1]);
+  const counts = [...(await entry(listView([], { selected: 'here|' }))).matchAll(/<span class="count">(\d+)<\/span>/g)].map((m) => m[1]);
   assert.deepEqual(counts, ['0', '0', '0', '0']);
 });
 
@@ -84,17 +86,17 @@ test('D0019-AC-43: パネルの本体は、一覧を渡さない・null のと�
 
 test('D0019-AC-56: 絞り込みの入力はラベルつきの type="search" で、パネルの中だけの入力（data-keep="filter"）', async () => {
   const out = await render(listView(sampleRows()));
-  assert.match(out, /<label class="run-search"[^>]*>/);
-  assert.match(out, /<input type="search"[^>]*data-keep="filter"[^>]*>/);
-  assert.match(out, /実行を絞り込む/, '見えないラベルの文字（スクリーンリーダー用）');
-  assert.match(out, /placeholder="[^"]*絞り込む[^"]*"/);
+  // D0111 で直した：ラベルは見える文字「実行をさがす」になり、入力の id と結ぶ
+  const id = /<label class="run-search-label" for="([^"]+)">実行をさがす<\/label>/.exec(out)?.[1];
+  assert.match(out, new RegExp(`<input type="search" id="${id}"[^>]*data-keep="filter"[^>]*>`));
+  assert.match(out, /placeholder="名前・ID・ブランチ"/);
   assert.match(out, /autocomplete="off"/);
   assert.equal(count(out, /<input\b/g), 1);
 });
 
 test('D0019-AC-56: 状態のタブは すべて・確認待ち・動いている・終わった の 4 つで、role="tablist" の中に並び、選んでいるのは すべて だけ（aria-selected）', async () => {
-  const out = await render(listView(sampleRows()));
-  assert.match(out, /<div class="run-tabs" role="tablist"[^>]*>/);
+  const out = await entry(listView(sampleRows()));
+  assert.match(out, /<div class="entry-tabs" role="tablist"[^>]*>/);
   const tabs = [...out.matchAll(/<button\b[^>]*data-list-tab="([^"]+)"[^>]*>([\s\S]*?)<\/button>/g)];
   assert.deepEqual(tabs.map((t) => t[1]), ['all', 'waiting', 'running', 'done']);
   assert.deepEqual(tabs.map((t) => plain(t[2]!).replace(/\d+$/, '')), ['すべて', '確認待ち', '動いている', '終わった']);
@@ -104,7 +106,7 @@ test('D0019-AC-56: 状態のタブは すべて・確認待ち・動いている
 });
 
 test('D0019-AC-56: タブの件数は記録の run の数（待ち idle は「動いている」に数える）。絞り込みの文字には関わらない', async () => {
-  const out = await render(listView(sampleRows()));
+  const out = await entry(listView(sampleRows()));
   const tabs = [...out.matchAll(/<button\b[^>]*data-list-tab="([^"]+)"[^>]*>[\s\S]*?<span class="count">(\d+)<\/span>[\s\S]*?<\/button>/g)];
   assert.deepEqual(tabs.map((t) => [t[1], t[2]]), [['all', '8'], ['waiting', '2'], ['running', '3'], ['done', '3']]);
 });
@@ -113,7 +115,7 @@ test('D0019-AC-56: 状態ごとの見出しで行を分ける。見出しの順�
   const out = await render(listView(sampleRows()));
   assert.deepEqual(groupKeys(out), ['waiting', 'running', 'done']);
   const heads = [...out.matchAll(/<h2 class="run-group-head">([^<]*)<\/h2>/g)].map((m) => m[1]);
-  assert.deepEqual(heads, ['確認待ち', '動いている', '終わった']);
+  assert.deepEqual(heads, ['あなたの確認待ち', '動いている', '終わった']);
   const onlyDone = await render(listView([row({ key: 'here|a', state: 'done', result: '合格' })]));
   assert.deepEqual(groupKeys(onlyDone), ['done']);
   const noWaiting = await render(listView([row({ key: 'here|a', state: 'running' }), row({ key: 'here|b', state: 'idle' })]));
@@ -138,10 +140,9 @@ test('D0019-AC-56: 行の一覧は一覧だけがスクロールする枠（data
   const out = await render(listView(sampleRows(), { omitted: [{ place: null, count: 2 }] }));
   assert.match(out, /<div class="run-scroll" data-scroll="list">/);
   const scroll = out.indexOf('class="run-scroll"');
-  assert.ok(scroll > out.indexOf('data-list-tab="all"'), 'タブのあとに一覧の枠');
   assert.ok(out.indexOf('class="run-group"') > scroll);
   assert.ok(out.indexOf('class="run-omitted"') > out.indexOf('class="run-group"'), '省いた件数は行のあと');
-  assert.ok(out.indexOf('class="run-search"') < out.indexOf('data-list-tab="all"'), '入力 → タブ → 行 の順');
+  assert.ok(out.indexOf('class="run-search"') >= 0 && out.indexOf('class="run-search"') < scroll, '入力 → 行 の順');
 });
 
 test('D0019-AC-58: 絞り込みのための印：li に data-name（セッション名）・data-sid（セッション ID の全部）・data-branch（ブランチ名）。無い項目は空', async () => {
@@ -164,43 +165,32 @@ test('D0019-AC-58: 「該当する実行がありません」が、初めは隠�
 
 // ---- AC-03・AC-57：行の 3 行の中身 ----
 
-test('D0019-AC-03: 行は 1 行目 セッション名・日付、2 行目 パイプ名 · ブランチ · 状態 · 今の段、3 行目 セッション ID の先頭 8 文字（等幅）', async () => {
+// D0111 で直した：行は 2 行。パイプ名とブランチ名は title に、セッション ID は見出しの下の「くわしい情報」に移した
+test('D0019-AC-03（D0111 で 2 行に直した）: 行は 1 行目 セッション名・時間、2 行目 いまの段。パイプ名とブランチ名は title で読める', async () => {
   const out = await render(listView(sampleRows()));
   const r = rowOf(out, 'wt.feat-x|');
   assert.match(r, /<span class="run-session">CSV 出力を足す<\/span>/);
-  assert.match(r, /<span class="run-date">10\/17<\/span>/);
-  assert.match(r, /<span class="run-id">bbbb2222<\/span>/);
-  const sub = subOf(r);
-  const at = (word: string): number => {
-    const i = sub.indexOf(word);
-    assert.ok(i >= 0, `「${sub}」に ${word} がある`);
-    return i;
-  };
-  assert.ok(at('spec-qa') < at('feat/export-csv'), 'パイプ名 → ブランチ');
-  assert.ok(at('feat/export-csv') < at('確認待ち'), 'ブランチ → 状態');
-  assert.ok(at('確認待ち') < at('図を描く'), '状態 → 今の段');
-  assert.ok(/<span class="run-id">[^<]{8}<\/span>/.test(r) && !/<span class="run-id">[^<]{9,}<\/span>/.test(r), 'ID は先頭 8 文字だけ');
-  const idPos = r.indexOf('class="run-id"');
-  assert.ok(idPos > r.indexOf('class="run-sub"') && r.indexOf('class="run-sub"') > r.indexOf('class="run-session"'), '1 行目 → 2 行目 → 3 行目の順');
+  assert.match(r, /<span class="run-time"><span class="elapsed" data-elapsed="7">0:07<\/span><\/span>/);
+  assert.match(subOf(r), /^図を描く・別の worktree$/);
+  assert.match(r, /\stitle="spec-qa・feat\/export-csv"/);
+  assert.ok(r.indexOf('class="run-sub"') > r.indexOf('class="run-session"'), '1 行目 → 2 行目の順');
+  assert.doesNotMatch(plain(r), /bbbb2222/, 'セッション ID は行に出さない（絞り込みの印 data-sid には残る）');
 });
 
-test('D0019-AC-03: セッション ID が無い行は「—」。読めない日付・ブランチ名なしも、そのまま「—」か省く', async () => {
-  const out = await render(
-    listView([row({ key: 'here|', session: '名前', sessionId: null, updatedDate: '—', updatedText: '—', branch: null, stage: '—' }), row({ key: 'here|x' })]),
-  );
+test('D0019-AC-03: 読めない日付は「—」。ブランチ名が無い行（git の外）は、title でブランチを省く', async () => {
+  const out = await render(listView([row({ key: 'here|', session: '名前', pipe: 'diagrams', state: 'idle', sessionId: null, updatedDate: '—', updatedText: '—', branch: null, stage: '—' })]));
   const r = rowOf(out, 'here|');
-  assert.match(r, /<span class="run-id">—<\/span>/);
-  assert.match(r, /<span class="run-date">—<\/span>/);
-  assert.doesNotMatch(subOf(r), /null|undefined/);
-  const sub = subOf(r);
-  assert.ok(sub.includes('開発フロー') && sub.includes('動いている') && sub.includes('—'), `パイプ名・状態・今の段(—)が読める：${sub}`);
+  assert.match(r, /<span class="run-time">—<\/span>/);
+  assert.match(r, /\stitle="diagrams"/);
+  assert.doesNotMatch(r, /null|undefined/);
+  assert.match(subOf(r), /^—・待ち$/);
 });
 
-test('D0019-AC-03: ブランチ名が無い行（git の外）の 2 行目は、ブランチの項目ごと省く（「—」を出さない）', async () => {
-  const out = await render(listView([row({ key: 'here|', pipe: 'diagrams', branch: null, stage: '設計' })]));
-  const sub = subOf(rowOf(out, 'here|'));
-  assert.doesNotMatch(sub, /—/);
-  assert.match(sub, /^diagrams\b[^—]*動いている[^—]*設計$/);
+test('D0111-AC-22: 終わった行は、時間の所に日付、2 行目に結果が出る。段の名前は出さない', async () => {
+  const out = await render(listView(sampleRows()));
+  const r = rowOf(out, 'here|survey');
+  assert.match(r, /<span class="run-time">10\/\d+<\/span>/);
+  assert.match(subOf(r), /^(合格|不合格)/);
 });
 
 test('D0019-AC-04: 状態の言葉：確認待ち・動いている・待ち・終わった行は結果の言葉（結果が無ければ「終わった」）。クラスは is-waiting・is-running・is-idle・is-done（合格以外は is-failed）', async () => {
@@ -216,8 +206,9 @@ test('D0019-AC-04: 状態の言葉：確認待ち・動いている・待ち・�
     ]),
   );
   const word = (k: string): string => subOf(rowOf(out, k));
-  assert.match(word('here|a'), /確認待ち/);
-  assert.match(word('here|b'), /動いている/);
+  // D0111 で直した：確認待ち・動いている行の 2 行目は今の段で、状態の言葉は見出し（あなたの確認待ち・動いている）が言う
+  assert.deepEqual([word('here|a'), word('here|b')], ['設計', '設計']);
+  assert.deepEqual(groupKeys(out), ['waiting', 'running', 'done']);
   assert.match(word('here|c'), /待ち/);
   assert.doesNotMatch(word('here|c'), /確認待ち/);
   assert.match(word('here|d'), /合格/);
@@ -276,17 +267,17 @@ test('D0019-AC-15: 「別の worktree」の印は別の worktree の行（other�
   assert.equal(count(out, /is-other/g), 2);
   const here = rowOf(out, 'here|');
   assert.doesNotMatch(here, /is-other|別の worktree/);
-  assert.match(subOf(here), /main/, 'いまの work_dir の行にもブランチ名が出る');
+  assert.match(here, /\stitle="[^"]*・main"/, 'いまの work_dir の行にもブランチ名が付く');
 });
 
 // ---- AC-12・AC-14・AC-66：確認待ちの目立たせ方と経過 ----
 
-test('D0019-AC-12: 確認待ちの行にだけ、is-waiting・「確認待ち」の文字・待ち時間（data-elapsed＝基準の秒）が付く', async () => {
+test('D0019-AC-12: 確認待ちの行にだけ、is-waiting・待ち時間（data-elapsed＝基準の秒）が付き、見出し「あなたの確認待ち」の中に並ぶ', async () => {
   const out = await render(listView(sampleRows()));
   const waiting = rowOf(out, 'here|');
   assert.match(waiting, /\bis-waiting\b/);
-  assert.match(subOf(waiting), /確認待ち/);
-  assert.match(rightOf(waiting), /待ち <span class="elapsed" data-elapsed="42">0:42<\/span>/);
+  assert.match(waiting, /^<li\b[^>]*data-group="waiting"/);
+  assert.match(rightOf(waiting), /<span class="elapsed" data-elapsed="42">0:42<\/span>/);
   assert.match(rightOf(rowOf(out, 'wt.feat-x|')), /data-elapsed="7">0:07</);
   assert.equal(count(out, /is-waiting/g), 2);
 });
@@ -297,13 +288,12 @@ test('D0019-AC-12: 基準の秒は切り捨て（42.9 → 42）。1 時間を超
   assert.match(rightOf(rowOf(out, 'here|b')), /data-elapsed="3725">1:02:05</);
 });
 
-test('D0019-AC-12: since が読めない古い記録（waitingSec が null）では待ち時間を出さず、印（is-waiting）と「確認待ち」の文字だけ付く', async () => {
+test('D0019-AC-12: since が読めない古い記録（waitingSec が null）では待ち時間を出さず（日付を出す）、印（is-waiting）だけ付く', async () => {
   const out = await render(listView([row({ key: 'here|', state: 'waiting', waitingSec: null }), row({ key: 'here|x' })]));
   const r = rowOf(out, 'here|');
   assert.match(r, /is-waiting/);
-  assert.match(subOf(r), /確認待ち/);
   assert.doesNotMatch(r, /data-elapsed/);
-  assert.doesNotMatch(rightOf(r), /待ち /);
+  assert.match(rightOf(r), /\d+\/\d+/);
 });
 
 test('D0019-AC-14: 動いている行・待ちの行・終わった行には、確認待ちの印も点滅も待ち時間も付かない（waitingSec が入っていても）', async () => {
@@ -319,7 +309,7 @@ test('D0019-AC-14: 動いている行・待ちの行・終わった行には、�
   assert.doesNotMatch(out, /is-waiting/);
   assert.equal(rowsOf(out).length, 4);
   for (const r of rowsOf(out)) assert.doesNotMatch(plain(r), /確認待ち/);
-  for (const r of rowsOf(out)) assert.doesNotMatch(rightOf(r), /待ち /);
+  for (const r of rowsOf(out)) assert.doesNotMatch(rightOf(r), /0:05/, '待ち時間は確認待ちの行だけ');
 });
 
 test('D0019-AC-66: 動いている行は経過を data-elapsed（基準の秒）で出し、終わった行は固定の文字だけ（data-elapsed なし）', async () => {
@@ -328,8 +318,8 @@ test('D0019-AC-66: 動いている行は経過を data-elapsed（基準の秒）
   assert.match(rightOf(rowOf(out, 'wt.fix-login|')), /<span class="elapsed" data-elapsed="61">1:01<\/span>/);
   const done = rowOf(out, 'here|survey');
   assert.doesNotMatch(done, /data-elapsed/);
-  assert.match(rightOf(done), /7:00/);
-  assert.match(rightOf(rowOf(out, 'here|archive/20261016-090000')), /15:00/);
+  // D0111 で直した：終わった行の時間の所は日付。かかった時間は、開いた画面のメタに出る
+  assert.match(rightOf(done), /\d+\/\d+/);
   // data-elapsed を持つのは、確認待ちの 2 行と、動いている 2 行だけ
   assert.equal(count(out, /data-elapsed=/g), 4);
 });
@@ -379,11 +369,11 @@ test('D0019-AC-13（D0102 で直した）: 一覧の CSS（RUN_LIST_STYLE）に 
   assert.doesNotMatch(RUN_LIST_STYLE, /\banimation(-name)?\s*:|run-attention/, 'animation も run-attention も無い');
 });
 
-test('D0019-AC-38（D0102 で直した）: 確認待ちの行は動かない box-shadow を足した止まった黄の枠で、文字の濃さ（opacity・color）は変わらない', async () => {
+// D0111 で直した：黄の枠と影をやめ、見出し「あなたの確認待ち」・いちばん上の並び・黄の待ち時間で目立たせる
+test('D0019-AC-38（D0111 で直した）: 確認待ちの行の待ち時間は、動かない太字の色つきの文字。行の濃さ（opacity）は変えない', async () => {
   const { RUN_LIST_STYLE } = await html();
-  const rules = parseCss(RUN_LIST_STYLE).filter((r) => r.media === null && !r.keyframes && /^\.run-row\.is-waiting$/.test(r.selector.trim()));
-  assert.ok(rules.length >= 1, '.run-row.is-waiting の静的な規則がある');
-  assert.ok(rules.some((r) => /box-shadow\s*:[^;]*var\(--vscode-charts-yellow/.test(r.body)), '動かない box-shadow がある（まだ無い）');
+  const rules = parseCss(RUN_LIST_STYLE).filter((r) => r.media === null && !r.keyframes && /\.run-row\.is-waiting\b/.test(r.selector));
+  assert.ok(rules.some((r) => /\.run-time$/.test(r.selector.trim()) && /color\s*:\s*var\(--ink-wait\)/.test(r.body) && /font-weight\s*:\s*600/.test(r.body)));
   assert.ok(rules.every((r) => !/\bopacity\s*:/.test(r.body)), '行の濃さは変えない');
 });
 
@@ -403,14 +393,6 @@ test('D0019-AC-13: 検査そのものが違反を見つける（外の animation
   assert.equal(hidingInReduce('@media (prefers-reduced-motion: reduce) { .run-right .elapsed { display: none; } }').length, 1);
 });
 
-test('D0019-AC-12: 状態は動きに頼らない：確認待ちの行の黄の枠（2px）は、@media の外の静的な規則で決まる', async () => {
-  const { RUN_LIST_STYLE } = await html();
-  const rules = parseCss(RUN_LIST_STYLE).filter((r) => r.media === null && !r.keyframes);
-  const border = rules.find((r) => /^\.run-row\.is-waiting$/.test(r.selector.trim()));
-  assert.ok(border, '.run-row.is-waiting の静的な規則がある');
-  assert.match(border.body, /border\s*:\s*2px[^;]*var\(--vscode-charts-yellow/);
-});
-
 test('D0019-AC-12: 選んだ行は aria-pressed の静的な規則で分かる（背景と枠）。キーボードの焦点（focus-visible）の枠もある', async () => {
   const { RUN_LIST_STYLE } = await html();
   const rules = parseCss(RUN_LIST_STYLE).filter((r) => r.media === null && !r.keyframes);
@@ -418,14 +400,15 @@ test('D0019-AC-12: 選んだ行は aria-pressed の静的な規則で分かる�
   assert.ok(rules.some((r) => /:focus-visible/.test(r.selector) && /focusBorder/.test(r.body)));
 });
 
-test('D0019-AC-38: 触れる大きさ：行は最小の高さ 44px、状態のタブは 28px 以上。ID は等幅の文字', async () => {
+test('D0019-AC-38: 触れる大きさ：行は最小の高さ 44px、入口の状態のタブは 28px 以上', async () => {
   const { RUN_LIST_STYLE } = await html();
   const rules = parseCss(RUN_LIST_STYLE).filter((r) => r.media === null && !r.keyframes);
   const heightOf = (re: RegExp): number[] =>
     rules.filter((r) => re.test(r.selector)).map((r) => Number(/min-height\s*:\s*(\d+)px/.exec(r.body)?.[1] ?? 0));
   assert.ok(Math.max(0, ...heightOf(/(^|[\s,])\.run-row\b/)) >= 44, '行は最小の高さ 44px');
-  assert.ok(Math.max(0, ...heightOf(/run-tabs|data-list-tab|\[role="tab"\]/)) >= 28, '状態のタブは 28px 以上');
-  assert.ok(rules.some((r) => /\.run-id\b/.test(r.selector) && /monospace|editor-font-family/.test(r.body)), 'ID は等幅');
+  const { ENTRY_STYLE } = await import('./entryHtml.ts');
+  const tabs = parseCss(ENTRY_STYLE).filter((r) => r.media === null && /\.entry-tabs button$/.test(r.selector.trim()));
+  assert.ok(tabs.some((r) => Number(/min-height\s*:\s*(\d+)px/.exec(r.body)?.[1] ?? 0) >= 28), '状態のタブは 28px 以上');
 });
 
 test('D0019-AC-67: 一覧の CSS が持つ max-width の @media は、パネルの 2 つの区切り（800px・1100px）だけ（1回目の 640px は無い）', async () => {

@@ -77,6 +77,7 @@ interface Opts {
   live?: Live;
   list?: RunListView;
   layout?: BootOptions['layout'];
+  state?: BootOptions['state'];
 }
 function viewOf(entries: Entry[], live: Live = {}): PipelineView {
   return {
@@ -86,7 +87,7 @@ function viewOf(entries: Entry[], live: Live = {}): PipelineView {
     pendingReview: live.pending == null ? null : { stage: live.pending, label: live.pending, doc: 'docs/pipeline/x.md' },
   };
 }
-const boot = (entries: Entry[], o: Opts = {}): PanelHarness => bootPanel(renderPanelHtml(viewOf(entries, o.live), NONCE, o.list), { layout: o.layout });
+const boot = (entries: Entry[], o: Opts = {}): PanelHarness => bootPanel(renderPanelHtml(viewOf(entries, o.live), NONCE, o.list), { layout: o.layout, state: o.state });
 const send = (h: PanelHarness, entries: Entry[], o: Opts = {}): void => h.send({ type: 'render', html: renderViewBody(viewOf(entries, o.live), o.list) });
 
 /** 枠の高さと、成果物の一覧の行の位置（行の高さは 56。i 番目の行は i * 56）を決める。スクロールを試すための大きさ */
@@ -273,7 +274,7 @@ test('D0025-AC-52: パネルが拡張へ送るメッセージの type は ready�
   openTab(h, 'usage');
   openTab(h, 'artifacts');
   openBtn(h, '99_summary.md').dispatch('click');
-  one(h.doc, 'button[data-open-artifacts]').dispatch('click');
+  one(h.doc, 'button[data-open-entry]').dispatch('click');
   assert.deepEqual(types(h), ['ready', 'openArtifact']);
   for (const t of types(h)) assert.ok(['ready', 'openArtifact', 'selectRun'].includes(t));
 });
@@ -492,6 +493,7 @@ test('D0025-AC-57: 名前が違う成果物へは、記憶した位置を戻さ�
 test('D0025-AC-58: 実行の一覧・図の枠・時系列・出力のスクロール位置、絞り込みの文字、状態のタブ、詳細のタブの選びは、成果物入りの HTML でも描き直しをまたいで残る（今のまま通る。守る）', () => {
   const o: Opts = { live: { running: 'design' }, list: listFor('a'), layout: layoutOf(DEV_NAMES) };
   const h = boot(devEntries(), o);
+  openTab(h, 'diagram');
   scroller(h, 'list').scrollTop = 150;
   scroller(h, 'diagram').scrollTop = 200;
   scroller(h, 'output').scrollTop = 100;
@@ -753,8 +755,14 @@ test('D0025-AC-65: 見る実行が替わったあとは、また行を押して�
 
 const SCRIPT_SRC = readFileSync(path.join(HERE, 'panelScript.ts'), 'utf8');
 
-test('D0025-AC-63: パネルのスクリプトに、保存の道（workspaceState・getState・setState・localStorage・sessionStorage）が無い。選びとスクロールは変数だけで持つ（今のまま通る。守る）', () => {
-  assert.deepEqual(findStorage(SCRIPT_SRC), []);
+test('D0025-AC-63（D0111 で直した：画面・タブ・絞り込み・書きかけを残す remember・recall だけを許す）: 保存の道は getState・setState の 1 か所ずつだけで、成果物の選びとスクロールは残さない', () => {
+  assert.deepEqual([...new Set(findStorage(SCRIPT_SRC))].sort(), ['getState', 'setState'], 'workspaceState・localStorage・sessionStorage は無い');
+  const code = withoutComments(SCRIPT_SRC);
+  const saved = callArgs(code, 'setState');
+  assert.equal(saved.length, 1);
+  assert.equal(callArgs(code, 'getState').length, 1);
+  assert.deepEqual([...saved[0]!.matchAll(/^\s*(\w+):/gm)].map((m) => m[1]), ['screen', 'tab', 'list', 'filter', 'more', 'draft']);
+  assert.doesNotMatch(saved[0]!, /artPicked|scrollMemo|picked|zoom/);
 });
 
 test('D0025-AC-63（D0102 で直した：openDisplaySettings を足した）: パネルのスクリプトが postMessage で送る type は ready・openArtifact・selectRun・reply・openDisplaySettings の 5 種類だけ（reply は D0079、openDisplaySettings は D0102 で足した。ほかの新しい種類は足さない）', () => {
@@ -773,6 +781,18 @@ test('D0025-AC-63: 選びの操作（行を押す・描き直し・タブ・焦�
   send(h, devEntries(DEV_NAMES, 'v2'), { live: { running: 'test' }, list: listFor('b') });
   openTab(h, 'usage');
   assert.deepEqual(types(h), ['ready'], '例外なしで動き、送ったのは ready だけ');
+});
+
+test('D0025-AC-63（D0111 で足した）: 残せる環境でも、成果物の選びとスクロールは残した値に入らず、隠して戻すと選びは既定に戻る', () => {
+  const state = { value: undefined as unknown };
+  const o: Opts = { list: listFor('a'), layout: layoutOf(DEV_NAMES), state };
+  const h = boot(devEntries(), o);
+  openTab(h);
+  const first = picked(h);
+  rowBtn(h, '01_requirements.md').dispatch('click');
+  frameOf(h, '01_requirements.md').scrollTop = 50;
+  assert.doesNotMatch(JSON.stringify(state.value), /01_requirements|scroll|50/);
+  assert.deepEqual(picked(boot(devEntries(), o)), first);
 });
 
 test('D0025-AC-64: パネルのスクリプトに、セレクタへ名前（や値）を連ねた書き方（querySelector・querySelectorAll・closest の引数の + ・ ${}・.concat）が無い。名前で要素を探すときは getAttribute(…) === 名前 の等値比較にする。属性の名前だけを連ねる \'[\' + key.attr + \']\'（今の restoreFocus。data-keep・data-run・data-reasons の固定の 3 つ）は、外から来た値でないので許す（今のまま通る。守る）', () => {

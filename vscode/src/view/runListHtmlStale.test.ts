@@ -93,19 +93,15 @@ test('D0021-AC-27: 基準の秒は整数部（83.9 → data-quiet="83"・data-el
   assert.equal(plain(allEl(r, 'span', 'run-stale')[0]?.inner ?? ''), '⚠ 更新なし 1:23');
 });
 
-test('D0021-AC-27: 印は 3 行目（run-foot の中、run-id の右）にあり、1 行目（run-top）には無い。run-id は ID だけのまま', () => {
+test('D0021-AC-27（D0111 で直した）: 印は 2 行目（run-foot の中、run-sub の右）にあり、1 行目（run-top）には無い', () => {
   const r = rowOf(renderRunList(list([staleRow(612, { key: 'here|a', sessionId: SID.here })]), AFTER), 'here|a');
   const foot = allEl(r, 'span', 'run-foot');
   assert.equal(foot.length, 1, '前提：印の行は run-foot を持つ');
-  const idAt = foot[0]!.inner.indexOf('class="run-id"');
+  const subAt = foot[0]!.inner.indexOf('class="run-sub"');
   const staleAt = foot[0]!.inner.indexOf('class="run-stale"');
-  assert.ok(idAt >= 0 && staleAt > idAt, 'run-foot の中で、印は run-id の右');
-  assert.equal(plain(allEl(r, 'span', 'run-id')[0]!.inner), 'aaaa1111', 'run-id は ID の先頭 8 文字だけ');
+  assert.ok(subAt >= 0 && staleAt > subAt, 'run-foot の中で、印は run-sub の右');
   assert.doesNotMatch(allEl(r, 'span', 'run-top')[0]!.inner, /run-stale|更新なし/, '1 行目（セッション名の行）には入れない');
-  assert.ok(
-    r.indexOf('class="run-top"') < r.indexOf('class="run-sub"') && r.indexOf('class="run-sub"') < r.indexOf('class="run-foot"'),
-    '1 行目 → 2 行目 → 3 行目の順',
-  );
+  assert.ok(r.indexOf('class="run-top"') < r.indexOf('class="run-foot"'), '1 行目 → 2 行目の順');
 });
 
 test('D0021-AC-27: HTML は最初は is-stale を持たない（付けるのはパネルのスクリプト。付くまで見えない）', () => {
@@ -180,9 +176,9 @@ test('D0021-AC-28: CSS：.run-row.is-stale は border-style: dashed（点線の�
   assert.ok(classCount(rule.selector) > 1, '基本の .run-row（transparent の枠）より強い');
 });
 
-test('D0021-AC-28: CSS：確認待ちの行（.run-row.is-waiting）の枠は今までどおり実線（solid）のまま（守る）', () => {
-  const rules = flatRules(RUN_LIST_STYLE).filter((r) => r.media === null && single(r.selector) && hasToken(r.selector, 'run-row') && hasToken(r.selector, 'is-waiting'));
-  assert.ok(rules.some((r) => /border\s*:\s*2px\s+solid\b/.test(r.body)), '.run-row.is-waiting は border: 2px solid');
+test('D0021-AC-28（D0111 で直した）: CSS：点線の枠は更新なしの行だけで、確認待ちの行（.run-row.is-waiting）には付かない', () => {
+  const rules = flatRules(RUN_LIST_STYLE).filter((r) => r.media === null && hasToken(r.selector, 'run-row') && hasToken(r.selector, 'is-waiting'));
+  assert.ok(rules.length >= 1, '前提：確認待ちの行の規則がある');
   for (const r of rules) assert.doesNotMatch(r.body, /dashed/, r.selector);
 });
 
@@ -209,7 +205,7 @@ test('D0021-AC-28: 確認待ちの行に data-quiet が出ず、is-stale は付�
   const w = rowOf(out, 'here|w');
   assert.doesNotMatch(w, /data-quiet|data-stale-after|run-stale|run-foot|is-stale/);
   assert.match(w, /\bis-waiting\b/);
-  assert.match(w, /待ち <span class="elapsed" data-elapsed="42">0:42<\/span>/);
+  assert.match(w, /<span class="elapsed" data-elapsed="42">0:42<\/span>/);
 });
 
 // ---- AC-29：印が出ない行の表 ----

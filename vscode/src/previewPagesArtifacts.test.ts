@@ -887,16 +887,25 @@ const PANEL_SHA256_D0102: Record<string, string> = {
   stale: '4c5ae78646040f03fc2b732974f25231d25ff6af091087f057a1f50d01c211f4',
   'stale-soon': '77ab7500e794d713d353c41578c6ee4051d888e4395d259572c55089609650fb',
 };
+// D0111 で直した：初めに見えるタブが「いま」になって「図と出力」が hidden になり、表示のバーが上のバーへ移った。中身は変えていない。
+// 値は替えず、この 2 つを元に戻した文字（beforeD0111）が、D0102 のあとに測った値と同じことで確かめる。
+const MOVED_BAR =
+  '<div class="display-bar" role="group" aria-label="図の表示"><button type="button" data-motion-stop data-keep="motion-stop" aria-pressed="false">動きを止める</button>' +
+  '<button type="button" data-display-settings data-keep="display-settings">表示の設定</button></div>';
+const beforeD0111 = (panels: string): string =>
+  panels.replaceAll('data-detail-panel="diagram" hidden>', 'data-detail-panel="diagram">').replaceAll('<div class="diagram-bars">', `<div class="diagram-bars">${MOVED_BAR}`);
 // 取り除く印と戻し方は test/d0102Marks.ts（表示のバー・data-motion・玉・光の面を取り除き、動いている段へ入る線を前の点の流れ is-flowing に戻す）
 for (const kind of Object.keys(PANEL_SHA256)) {
   test(`D0025-AC-75（D0102 で直した）: 既存のページ（${kind}）の「図と出力」「使用量」のパネルの HTML は、D0102 の印（表示のバー・data-motion・玉・光の面）を取り除くと、前に測った SHA-256 のまま（今のまま通る。守る）`, async () => {
-    const panels = await existingPagePanels(kind);
+    const now = await existingPagePanels(kind);
+    assert.doesNotMatch(now, /class="display-bar"/, '表示のバーは上のバーへ移した（D0111）');
+    const panels = beforeD0111(now);
     assert.notEqual(panels, withoutD0102Marks(panels), 'D0102 の印が入っている（取り除くと違う文字になる）');
     assert.match(panels, /class="display-bar"/);
     assert.equal(sha256(withoutD0102Marks(panels)), PANEL_SHA256[kind], `${kind}: D0102 の印のほかが変わった`);
   });
   test(`D0025-AC-75（D0102 で直した）: 既存のページ（${kind}）の「図と出力」「使用量」のパネルの HTML の SHA-256 は、D0102 の実装のあとに測った値のまま`, async () => {
-    assert.equal(sha256(await existingPagePanels(kind)), PANEL_SHA256_D0102[kind], `${kind}: パネルの HTML が変わった`);
+    assert.equal(sha256(beforeD0111(await existingPagePanels(kind))), PANEL_SHA256_D0102[kind], `${kind}: パネルの HTML が変わった`);
   });
 }
 

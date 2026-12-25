@@ -13,7 +13,7 @@ This is the English entry page. The detailed guides under `docs/guide/` are writ
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/run-panel-dark.png">
-  <img src="docs/assets/run-panel-light.png" alt="The run panel in VSCode. On the left, the list of runs (waiting for confirmation, running, finished). On the right, the details of the selected run: the diagram of the development flow stages (one revision request, one send-back), the output, and a timeline per stage run" width="900">
+  <img src="docs/assets/run-panel-light.png" alt="The run panel in VSCode. On the left, the list of runs (waiting for confirmation, running, finished). On the right, the details of the selected run: the track of the development flow stages (one send-back), the result and the last document, and the time spent" width="900">
 </picture>
 
 <sub>The panel of the VSCode extension. A sample record (the numbers are samples) shown on the extension's real screen.</sub>
@@ -76,7 +76,7 @@ If you run it from a Claude Code conversation with `/pipe-in --artifact <require
   <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/assets/vscode-run-dark.png">
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/vscode-run-light.png">
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/vscode-usage-dark.gif">
-  <img src="docs/assets/vscode-usage-light.gif" alt="A usage video. With the run panel open in VSCode, pipe-in is given a requirements memo in the terminal below. At the requirements confirmation screen the person requests changes and then approves, and approves design and tests first as well; then implementation and verification follow (one send-back after a failure), and the run ends on a pass. Meanwhile the panel's stage diagram, timeline, run list, and the status bar change with the progress" width="900">
+  <img src="docs/assets/vscode-usage-light.gif" alt="A usage video. With the run panel open in VSCode, pipe-in is given a requirements memo in the terminal below. At the requirements confirmation the person reads the document in the panel, requests changes with the panel's buttons and then approves, and approves design and tests first as well; then implementation and verification follow (one send-back after a failure), and the run ends on a pass. Meanwhile the panel's stage track, time bars, run list, and the status bar change with the progress" width="900">
 </picture>
 
 <sub>Usage video (about 40 seconds): the run panel is left open, the development flow runs in the terminal, and the confirmation screens are answered along the way. It runs with a fake that returns sample replies in place of the SDK (the numbers are samples).</sub>

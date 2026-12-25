@@ -7,6 +7,8 @@ import type { PipelineView, StageLogFile, ViewClock } from './pipelineView.ts';
 import { failCountOf } from './retryTrace.ts';
 import { parseRunRecord } from './runRecord.ts';
 import type { RunRecord, StageRun } from './runRecord.ts';
+import { buildTrack, trackStops } from './runTrack.ts';
+import type { StopState } from './runTrack.ts';
 import { ROOT_RUN_ID, isArchiveId, makeRunKey, parseRunKey } from './runs.ts';
 import type { PlaceKey, RunKey } from './runs.ts';
 import { nameFromMemo } from './sessionName.ts';
@@ -52,6 +54,8 @@ export interface RunRow {
   quietSec?: number | null;
   /** 検証の不合格の数（D0102。開発フローは差し戻し、パイプは判定の不合格の合計）。無い写しは 0 として読む */
   fails?: number;
+  /** 段ごとの状態（道のりの駅と同じ並び・同じ状態。D0111）。段が分からない記録では項目を持たない */
+  steps?: StopState[];
 }
 
 export interface RunListView {
@@ -174,6 +178,12 @@ export function countStates(rows: readonly Pick<RunRow, 'state'>[]): { all: numb
   return counts;
 }
 
+/** 段ごとの状態。段が分からない記録では項目を持たない。 */
+function stepsOf(view: PipelineView): Pick<RunRow, 'steps'> {
+  const track = buildTrack(view);
+  return { steps: track === null ? [] : trackStops(track).map((s) => s.state) };
+}
+
 /** 記録の写し1つから1行を作る。archive の行（previous）はログを読まず、final が無くても「終わった」にする。壊れた記録でも例外を投げない。 */
 export function summarizeRun(input: SummarizeInput, clock: ViewClock): RunRow {
   const raw = rawState(input.stateJson);
@@ -182,7 +192,7 @@ export function summarizeRun(input: SummarizeInput, clock: ViewClock): RunRow {
   // 一覧の行は表（エージェント・スキル・道具）を使わないので、表も呼び出しの取り出しも頼まない（行ごと・約 5 秒ごとの読み直しを重くしない）
   // 別の worktree の行は、印があってもボタンの対象でないので、そのことを図に伝える（D0079。previous は下で先に done にする）
   const view = buildPipelineView(
-    { workDir: '', stateJson: input.stateJson, stageLogs, artifacts: {}, ...(input.other ? { other: true } : {}) },
+    { workDir: '', stateJson: input.stateJson, stageLogs, artifacts: {}, ...(input.other ? { other: true } : {}), ...(input.previous ? { previous: true } : {}) },
     clock,
     { tools: false },
   );
@@ -241,6 +251,7 @@ export function summarizeRun(input: SummarizeInput, clock: ViewClock): RunRow {
     quietSec: state === 'running' ? (view.quietSec ?? null) : null,
     // 検証で落ちたことが無い行は、項目を持たない（0 と同じに読む。行の形は今までと同じ）
     ...(failCountOf(view) > 0 ? { fails: failCountOf(view) } : {}),
+    ...stepsOf(view),
   };
 }
 

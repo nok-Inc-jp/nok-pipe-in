@@ -197,11 +197,11 @@ test('パネルの本体は左の列に流れ図を入れる', () => {
   assert.doesNotMatch(body, /<ol class="nodes">/);
 });
 
-test('上の帯：段が動いている間は「いま：段の名前（回）」を出す', () => {
+test('「いま」のタブ：段が動いている間は「（段の名前）の N 回目を進めています」を出す', () => {
   const body = renderViewBody(
     buildPipelineView(
       snapshot({ stageLogs: [{ fileName: '02_test_2.jsonl', text: '{"_type":"Prompt","stage":"test","resume":null,"prompt":"p"}\n' }] }),
     ),
   );
-  assert.match(body, /いま：検証（2 回目）/);
+  assert.match(body, /検証の 2 回目を進めています/, '回数はログの名前からも読む（state.json がまだ書かれていないとき）');
 });

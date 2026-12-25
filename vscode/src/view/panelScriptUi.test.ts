@@ -16,6 +16,12 @@ const NONCE = 'TESTNONCE';
 const LIST = listView(sampleRows(), { selected: 'here|survey' });
 
 const boot = (view: PipelineView = finishedView(), list: RunListView = LIST, opts?: BootOptions): PanelHarness => bootPanel(renderPanelHtml(view, NONCE, list), opts);
+/** 「図と出力」のタブを開いた状態から始める（D0111 から、初めに見えるのは「いま」） */
+const bootDiagram = (view: PipelineView = finishedView(), list: RunListView = LIST, opts?: BootOptions): PanelHarness => {
+  const h = boot(view, list, opts);
+  detailTab(h, 'diagram').dispatch('click');
+  return h;
+};
 const render = (h: PanelHarness, view: PipelineView, list: RunListView): void => h.send({ type: 'render', html: renderViewBody(view, list) });
 
 const filterInput = (h: PanelHarness): FakeNode => {
@@ -35,6 +41,17 @@ const groupShown = (h: PanelHarness, group: string): boolean => {
   return section !== null && section.closest('[hidden]') === null;
 };
 const shownGroups = (h: PanelHarness): string[] => ['waiting', 'running', 'done'].filter((g) => groupShown(h, g));
+// 状態のタブは、D0111 で左の一覧から入口へ移した。タブで出し分けるのは入口の行（li[data-entry]）
+const entryKeys = (h: PanelHarness): string[] =>
+  h.doc
+    .querySelectorAll('li[data-entry]')
+    .filter((li) => !li.hidden && li.closest('section')?.hidden !== true)
+    .map((li) => li.querySelector('[data-open-run]')!.getAttribute('data-open-run')!);
+const entryGroups = (h: PanelHarness): string[] =>
+  h.doc
+    .querySelectorAll('section[data-entry-group]')
+    .filter((s) => !s.hidden)
+    .map((s) => s.getAttribute('data-entry-group')!);
 const emptyNote = (h: PanelHarness): FakeNode => {
   const el = h.doc.querySelector('.run-empty');
   assert.ok(el, '「該当する実行がありません」の要素がある');
@@ -146,40 +163,38 @@ test('D0019-AC-58: 残る行の無い見出しは隠れる。どの行も残ら�
   assert.equal(noteShown(h), false);
 });
 
-test('D0019-AC-58: 状態のタブと一緒に効く（タブで絞った行の中から、文字でさらに絞る）', () => {
+test('D0019-AC-58（D0111 で直した）: 左の一覧の文字の絞り込みと、入口の状態のタブは、互いに効かない', () => {
   const h = boot();
   listTab(h, 'running').dispatch('click');
+  assert.equal(visibleKeys(h).length, 8, 'タブは左の一覧を絞らない');
   type(h, 'main');
-  assert.deepEqual(visibleKeys(h), ['here|diagrams', 'here|idle']);
-  listTab(h, 'waiting').dispatch('click');
-  assert.deepEqual(visibleKeys(h), ['here|'], '確認待ちの行のうち main のもの');
-  listTab(h, 'all').dispatch('click');
-  assert.equal(visibleKeys(h).length, 6, 'タブを すべて に戻すと、文字だけで絞る');
+  assert.equal(visibleKeys(h).length, 6);
+  assert.deepEqual(entryKeys(h), ['here|diagrams', 'wt.fix-login|', 'here|idle'], '文字は入口を絞らない');
 });
 
 // ---- AC-59：状態のタブ ----
 
-test('D0019-AC-59: 状態のタブを押すと、その状態の行だけが見える。選んだタブは aria-selected="true" になり、ほかは false', () => {
+test('D0019-AC-59（D0111 でタブを入口へ移した）: 状態のタブを押すと、その状態の行だけが見える。選んだタブは aria-selected="true" になり、ほかは false', () => {
   const h = boot();
   assert.deepEqual(selectedListTabs(h), ['all']);
   listTab(h, 'waiting').dispatch('click');
   assert.deepEqual(selectedListTabs(h), ['waiting']);
-  assert.deepEqual(visibleKeys(h), ['here|', 'wt.feat-x|']);
-  assert.deepEqual(shownGroups(h), ['waiting']);
+  assert.deepEqual(entryKeys(h), ['here|', 'wt.feat-x|']);
+  assert.deepEqual(entryGroups(h), ['waiting']);
   listTab(h, 'done').dispatch('click');
   assert.deepEqual(selectedListTabs(h), ['done']);
-  assert.deepEqual(visibleKeys(h), ['here|survey', 'here|review', 'here|archive/20261016-090000']);
-  assert.deepEqual(shownGroups(h), ['done']);
+  assert.deepEqual(entryKeys(h), ['here|survey', 'here|review', 'here|archive/20261016-090000']);
+  assert.deepEqual(entryGroups(h), ['done']);
   listTab(h, 'all').dispatch('click');
   assert.deepEqual(selectedListTabs(h), ['all']);
-  assert.equal(visibleKeys(h).length, 8);
+  assert.equal(entryKeys(h).length, 8);
 });
 
 test('D0019-AC-59: 「動いている」のタブには、段の合間で動いていない「待ち」（idle）の行も入る（見出しも同じ）', () => {
   const h = boot();
   listTab(h, 'running').dispatch('click');
-  assert.deepEqual(visibleKeys(h), ['here|diagrams', 'wt.fix-login|', 'here|idle']);
-  assert.deepEqual(shownGroups(h), ['running']);
+  assert.deepEqual(entryKeys(h), ['here|diagrams', 'wt.fix-login|', 'here|idle']);
+  assert.deepEqual(entryGroups(h), ['running']);
 });
 
 test('D0019-AC-59: タブの件数は記録の run の数で、絞り込みの文字やタブの選びで変わらない', () => {
@@ -193,16 +208,16 @@ test('D0019-AC-59: タブの件数は記録の run の数で、絞り込みの�
 test('D0019-AC-59: 該当する行が無いタブ（その状態の run が無い）を押しても例外を出さず、「該当する実行がありません」が出る', () => {
   const h = boot(finishedView(), listView([row({ key: 'here|a', state: 'done', result: '合格' })]));
   listTab(h, 'waiting').dispatch('click');
-  assert.deepEqual(visibleKeys(h), []);
-  assert.equal(noteShown(h), true);
+  assert.deepEqual(entryKeys(h), []);
+  assert.equal(h.doc.querySelector('[data-entry-empty]')!.hidden, false);
 });
 
 // ---- AC-62：詳細のタブ ----
 
-test('D0019-AC-62: 詳細のタブは初め「図と出力」が選ばれ、そのパネルだけが見える', () => {
+test('D0019-AC-62（D0111 で直した）: 詳細のタブは初め「いま」が選ばれ、そのパネルだけが見える', () => {
   const h = boot();
-  assert.deepEqual(selectedDetailTabs(h), ['diagram']);
-  assert.deepEqual(shownPanels(h), ['diagram']);
+  assert.deepEqual(selectedDetailTabs(h), ['now']);
+  assert.deepEqual(shownPanels(h), ['now']);
 });
 
 test('D0019-AC-62: 「成果物」「使用量」のタブを押すと、そのパネルだけが見える。「図と出力」に戻せる', () => {
@@ -218,12 +233,9 @@ test('D0019-AC-62: 「成果物」「使用量」のタブを押すと、その�
   assert.deepEqual(shownPanels(h), ['diagram']);
 });
 
-test('D0019-AC-62: 「成果物を開く」ボタンは「成果物」のタブを選ぶ（メッセージは送らない）', () => {
+test('D0019-AC-62（D0111 で「成果物を開く」ボタンを無くした）: 「成果物」のタブを押しても、メッセージは送らない', () => {
   const h = boot();
-  const open = h.doc.querySelector('button[data-open-artifacts]');
-  assert.ok(open, '「成果物を開く」ボタンがある');
-  open.dispatch('click');
-  assert.deepEqual(selectedDetailTabs(h), ['artifacts']);
+  detailTab(h, 'artifacts').dispatch('click');
   assert.deepEqual(shownPanels(h), ['artifacts']);
   assert.deepEqual(h.posted, [{ type: 'ready' }]);
 });
@@ -237,14 +249,15 @@ test('D0019-AC-62: 成果物のタブの中のボタンは、今までどおり 
 
 // ---- AC-31：タブ・絞り込みの操作はメッセージを送らない ----
 
-test('D0019-AC-31: 絞り込みを打つ・状態のタブを押す・詳細のタブを押す・描き直しを受ける、のどれでも拡張へ送るのは ready だけ', () => {
+test('D0019-AC-31: 絞り込みを打つ・状態のタブを押す・詳細のタブを押す・入口へ戻る・くわしい情報を開く・描き直しを受ける、のどれでも拡張へ送るのは ready だけ', () => {
   const h = boot(showcaseView());
   type(h, 'qa');
   listTab(h, 'waiting').dispatch('click');
   listTab(h, 'all').dispatch('click');
   detailTab(h, 'usage').dispatch('click');
   detailTab(h, 'artifacts').dispatch('click');
-  h.doc.querySelector('button[data-open-artifacts]')!.dispatch('click');
+  h.doc.querySelector('button[data-open-entry]')!.dispatch('click');
+  h.doc.querySelector('button[data-more]')!.dispatch('click');
   render(h, showcaseView(), LIST);
   assert.deepEqual(h.posted, [{ type: 'ready' }]);
 });
@@ -271,7 +284,7 @@ test('D0019-AC-65: 描き直しをまたいで、状態のタブの選びと、�
   detailTab(h, 'usage').dispatch('click');
   render(h, finishedView(), LIST);
   assert.deepEqual(selectedListTabs(h), ['done']);
-  assert.deepEqual(visibleKeys(h), ['here|survey', 'here|review', 'here|archive/20261016-090000']);
+  assert.deepEqual(entryKeys(h), ['here|survey', 'here|review', 'here|archive/20261016-090000']);
   assert.deepEqual(selectedDetailTabs(h), ['usage']);
   assert.deepEqual(shownPanels(h), ['usage']);
 });
@@ -311,7 +324,7 @@ const scroller = (h: PanelHarness, name: string): FakeNode => {
 const tops = (h: PanelHarness): Record<string, number> => Object.fromEntries(['list', 'diagram', 'output', 'gantt'].map((n) => [n, scroller(h, n).scrollTop]));
 
 test('D0019-AC-65: 描き直しをまたいで、一覧・図の枠・時系列のスクロール位置が残る。出力は末尾から離れていれば同じ位置に戻る', () => {
-  const h = boot(finishedView(), LIST, { layout: LAYOUT });
+  const h = bootDiagram(finishedView(), LIST, { layout: LAYOUT });
   scroller(h, 'list').scrollTop = 150;
   scroller(h, 'diagram').scrollTop = 200;
   scroller(h, 'output').scrollTop = 100;
@@ -321,7 +334,7 @@ test('D0019-AC-65: 描き直しをまたいで、一覧・図の枠・時系列�
 });
 
 test('D0019-AC-65: 出力が末尾近くにあるときは、描き直しのあとも末尾に付いていく（今までの末尾追従）', () => {
-  const h = boot(finishedView(), LIST, { layout: LAYOUT });
+  const h = bootDiagram(finishedView(), LIST, { layout: LAYOUT });
   scroller(h, 'output').scrollTop = 500; // 最大（600 - 100）
   render(h, finishedView(), LIST);
   assert.equal(scroller(h, 'output').scrollTop, 500);
@@ -330,7 +343,7 @@ test('D0019-AC-65: 出力が末尾近くにあるときは、描き直しのあ�
 });
 
 test('D0019-AC-65: 選んだ run が変わる描き直しでは、図の枠・時系列は先頭から、出力は末尾追従になり、一覧のスクロール位置は残る', () => {
-  const h = boot(finishedView(), LIST, { layout: LAYOUT });
+  const h = bootDiagram(finishedView(), LIST, { layout: LAYOUT });
   scroller(h, 'list').scrollTop = 150;
   scroller(h, 'diagram').scrollTop = 200;
   scroller(h, 'output').scrollTop = 100;
@@ -344,7 +357,7 @@ test('D0019-AC-65: 選んだ run が変わる描き直しでは、図の枠・�
 });
 
 test('D0019-AC-65: タブを切り替える前に見えている枠の位置を控え、戻したときに戻す（隠れた枠はブラウザが位置を失うため）', () => {
-  const h = boot(finishedView(), LIST, { layout: LAYOUT });
+  const h = bootDiagram(finishedView(), LIST, { layout: LAYOUT });
   scroller(h, 'diagram').scrollTop = 200;
   scroller(h, 'gantt').scrollTop = 40;
   detailTab(h, 'artifacts').dispatch('click');
@@ -371,6 +384,7 @@ test('D0019-AC-65: 絞り込みの入力にフォーカスがあるとき、描�
 
 test('D0019-AC-65: 状態のタブにフォーカスがあるとき、描き直しのあとも同じタブにフォーカスが戻る。フォーカスがどこにも無ければ奪わない', () => {
   const h = boot();
+  h.doc.querySelector('button[data-open-entry]')!.dispatch('click');
   const tab = listTab(h, 'done');
   tab.focus();
   tab.dispatch('click');

@@ -1,4 +1,4 @@
-// D0064：確認待ちの知らせ（黄の枠）に、確かめる文書を開くボタンと答え方を出す。純粋な文字列の検査。
+// D0064：確認待ちに、確かめる文書を開くボタンと答え方を出す（置き場所は D0111 からタブ「いま」）。純粋な文字列の検査。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { PipelineView } from '../domain/pipelineView.ts';
@@ -14,9 +14,10 @@ const noticeOf = (out: string): string => {
 };
 const plain = (text: string): string => text.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
 
-test('D0064-AC-01: 確認待ちの知らせに「確かめる文書を開く」のボタンがあり、成果物の名前（data-artifact）で既存の openArtifact に渡る', async () => {
-  const notice = noticeOf(await render(waitingView(40)));
-  assert.match(notice, /<button type="button" class="secondary" data-artifact="01_requirements\.md"[^>]*>確かめる文書を開く<\/button>/);
+test('D0064-AC-01（D0111 で直した：文書の見出しの右の「エディタで開く」）: 確認待ちの「いま」に文書を開くボタンがあり、成果物の名前（data-artifact）で既存の openArtifact に渡る', async () => {
+  const out = await render(waitingView(40));
+  noticeOf(out);
+  assert.match(out, /<header class="now-head">[\s\S]*?<button type="button" class="now-open" data-artifact="01_requirements\.md"[^>]*>エディタで開く<\/button><\/span><\/header>/);
 });
 
 // D0079 で直した：入力を driver が pipe-dev の記録（hasDriver: true）にして、今の期待を残した。driver が無い記録（--pause で止めた SDK の実行）の帯は
@@ -37,9 +38,10 @@ test('D0064-AC-03: 文書がまだ読めない（成果物が ready でない・
   const notReady: PipelineView = { ...base, artifacts: base.artifacts.map((a) => ({ ...a, ready: false })) };
   const unknown: PipelineView = { ...base, pendingReview: { stage: 'requirements', label: '要件定義', doc: 'docs/pipeline/../../secret.md' } };
   for (const view of [notReady, unknown]) {
-    const notice = noticeOf(await render(view));
+    const out = await render(view);
+    const notice = noticeOf(out);
     assert.doesNotMatch(notice, /data-artifact=/);
-    assert.doesNotMatch(notice, /確かめる文書を開く/);
+    assert.doesNotMatch(out, /class="now-open"/);
     assert.match(plain(notice), /record review requirements approved/);
   }
 });
@@ -58,7 +60,7 @@ test('D0064-AC-04: 外から来た文字（段・名前）は escapeHtml を通�
 test('D0064-AC-05: 動いている段があるとき・終わったあとは、知らせも新しい案内も出ない', async () => {
   for (const view of [runningView(83), finishedView()]) {
     const out = await render(view);
-    assert.doesNotMatch(out, /確かめる文書を開く|record review/);
+    assert.doesNotMatch(out, /文書を確かめてください|record review/);
   }
 });
 

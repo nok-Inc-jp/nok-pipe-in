@@ -21,7 +21,7 @@ function between(text: string, from: string, to: string): string {
   return text.slice(start, end < 0 ? undefined : end);
 }
 /** 詳細の上の部分：パンくず・見出し・メタ・知らせ。詳細のタブの手前まで */
-const detailTop = (out: string): string => between(out, 'class="crumbs"', 'data-detail-tab=');
+const detailTop = (out: string): string => between(out, 'class="head"', 'data-detail-tab=');
 const headOf = (out: string): string => between(out, 'class="head"', 'class="detail-meta"');
 const metaOf = (out: string): string => /<div class="detail-meta">[\s\S]*?<\/div>/.exec(out)?.[0] ?? '';
 /** 詳細の全体（左の一覧は含まない） */
@@ -208,11 +208,12 @@ test('D0021-AC-33: 確認待ちの実行の黄の知らせと待ち時間のバ�
   const main = mainOf(out);
   assert.doesNotMatch(main, /data-quiet|stale-badge|stale-notice/);
   const notice = findEl(main, 'div', 'notice');
-  assert.ok(notice, '黄の知らせがある');
+  assert.ok(notice, '黄の知らせがある（D0111 から「いま」の中）');
   assert.match(notice.open, /role="status"/);
-  assert.match(plain(notice.inner), /要件定義の確認を待っている：docs\/pipeline\/01_requirements\.md/);
+  assert.match(plain(main), /要件定義の文書を確かめてください/);
+  assert.match(plain(notice.inner), /文書：docs\/pipeline\/01_requirements\.md/);
   assert.match(plain(notice.inner), /読んで、承認か修正の依頼を返してください/);
-  assert.match(headOf(out), /待ち <span class="elapsed" data-elapsed="42">0:42<\/span>/, '待ち時間のバッジ');
+  assert.match(headOf(out), / <span class="elapsed" data-elapsed="42">0:42<\/span>/, '待ち時間のバッジ');
   assert.equal(main, mainOf(render(waitingView(40), listView(sampleRows(), { selected: 'here|' }))), 'quietSec の有る無しで詳細は同じ');
 });
 

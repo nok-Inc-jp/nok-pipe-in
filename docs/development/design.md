@@ -204,7 +204,11 @@ pipe_in.usage
 | `vscode/src/domain/runs.ts` | ドメイン | 実行の一覧：実行の目印と `archive` の id。流したパイプの実行の目印 `pipeRunKey`（D0078） |
 | `vscode/src/domain/runList.ts` | ドメイン | 実行の一覧：1行の組み立て・状態・並び・状態ごとの件数・ステータスバーの件数に数える行・ボタンで先に出す確認待ちの判断・省く件数・覚えた値の検め |
 | `vscode/src/domain/runDisplay.ts` | ドメイン | 実行パネルの図の表示の設定（D0102）：動きの種類 `RunMotion`（train・fill・none）とやり直しの見せ方 `RunRetry`（arrow・heal）・既定 `DEFAULT_RUN_DISPLAY`・設定の値の読み替え（合わない値は既定）・線を塗る量の曲線 `fillRatio`。純粋で、`vscode`・`node:`・時計を読まない |
-| `vscode/src/domain/retryTrace.ts` | ドメイン | 失敗の跡（D0102）：やり直しで合格した判定の節と不合格の数 `healedNodes`・実行の一覧の跡の行の文 `retryTraceText`（「N回失敗 → やり直しで合格」「検証で不合格」「N回失敗」） |
+| `vscode/src/domain/runTrack.ts` | ドメイン | 道のり（D0111）：図の状態から、段・並列の枠・確認の札・やり直しの矢印を 1 列に並べる `buildTrack`。実行が終わったか `hasEnded` |
+| `vscode/src/domain/nowView.ts` | ドメイン | タブ「いま」（D0111）：確認待ち・動いている・終わったの判断、見出しの元、見せる文書（記録の名前が一覧に無ければ別の文書で代えない）、ログの行の言葉 |
+| `vscode/src/domain/timeBars.ts` | ドメイン | 「かかった時間」（D0111）：時系列のモデルから、段の実行と確認を待った時間を 1 行ずつに並べる |
+| `vscode/src/domain/entry.ts` | ドメイン | 入口（D0111）：初めに見せる画面 `startScreen`・見出し・行のいまの状態の文 |
+| `vscode/src/domain/retryTrace.ts` | ドメイン | 失敗の跡（D0102）：やり直しで合格した判定の節と不合格の数 `healedNodes`・実行の一覧の跡の文 `retryTraceText`（「N 回不合格、直して合格」「検証で不合格」「N 回不合格」） |
 | `vscode/src/domain/worktrees.ts` | ドメイン | 実行の一覧：別の worktree の登録の読み方・ブランチ名や短い ID の取り方・受け入れの判断 |
 | `vscode/src/domain/sessionName.ts` | ドメイン | セッション名の取り方。本体の `session.py` と同じ規則 |
 | `vscode/src/domain/gantt.ts` | ドメイン | 時系列のモデル：段の実行ごとの行・エージェントの帯・確認を待った帯・横軸。「今」は引数。段の表示名の書き方 `labelOf`・通し番号ごとの最初のログ `firstLogBySeq`・受け持ちの決め方 `ownerOf` は、使ったエージェント・スキル・道具の表と共有して `export` する |
@@ -240,8 +244,12 @@ pipe_in.usage
 | `vscode/src/app/runFlow.ts` | アプリケーション | 流す計画：保存済みの形と開いたパイプから `RunContext` を作り、`decideRun` と `buildRunCommand` を通して、起こす値（command・args・cwd）か理由を返す |
 | `vscode/src/view/duration.ts` | 画面 | 時間の書き方 |
 | `vscode/src/view/timesHtml.ts` | 画面 | 図の枠の「時間」の節 |
+| `vscode/src/view/entryHtml.ts` | 画面 | 入口（D0111）：実行の一覧だけの画面。状態のタブ・行・段の数だけ区切った棒。返事のボタンは置かない |
 | `vscode/src/view/runListHtml.ts` | 画面 | 左の実行の一覧 |
-| `vscode/src/view/shellHtml.ts` | 画面 | 上のバー、右の詳細、タブの枠組み |
+| `vscode/src/view/shellHtml.ts` | 画面 | 2 つの画面（入口・実行の画面）の枠組み。上のバー、右の詳細、タブ |
+| `vscode/src/view/trackHtml.ts` | 画面 | 道のり（D0111）の HTML と CSS。戻りの矢印・玉・満ちる線の SVG も |
+| `vscode/src/view/nowHtml.ts` | 画面 | タブ「いま」（D0111）：文書・返事の場所・ログの行・結果と、右の「かかった時間」 |
+| `vscode/src/view/stateIcons.ts` | 画面 | 状態のアイコン（✓・回る矢印・手・×）の SVG。道のりと見出しの札で使う |
 | `vscode/src/view/ganttHtml.ts` | 画面 | 時系列の SVG |
 | `vscode/src/view/staleMark.ts` | 画面 | 止まっているかもしれない印の共通部品：言葉・属性・時間の要素のほか、一覧の行と詳細が同じ「動いている行だけ」の判断を共有する `rowStaleAttrs` も持つ |
 | `vscode/src/view/blockCard.ts` | 画面 | 作業台のカードの中身（番号・種類・名前・注意の札）と、ケーブルの上の「人の確認」の置き場所（D0109）。寄ったときの、字を置く四角 `nearBox`・頼む文の行の数 `askLines`・差し口の名前 `portNames`（D0110） |
@@ -259,7 +267,7 @@ pipe_in.usage
 | `vscode/src/view/runHtml.ts` | 画面 | 作業台の「流す」の節の中身（起こすコマンドの形・理由・文字数）。外から来た文字は `escapeHtml` を通し、style 属性は書かない |
 | `vscode/src/view/statusBar.ts` | 画面 | ステータスバーの文字と説明：件数の形と、外から来た文字を 1 行にする関数を含む |
 | `vscode/src/view/waitNotice.ts` | 画面 | 確認待ちの知らせの文とボタンの文字 |
-| `vscode/src/view/replyHtml.ts` | 画面 | 確認待ちの帯の、返事の部分（承認・修正を依頼・中止のボタン、修正の入力、中止の確かめ、送ったあと）の HTML と CSS、断った理由の文。外から来た文字は `escapeHtml` を通し、style 属性は書かない（D0079） |
+| `vscode/src/view/replyHtml.ts` | 画面 | タブ「いま」の、返事の部分（承認・修正を依頼・中止のボタン、修正の入力、中止の確かめ、送ったあと）の HTML と CSS、断った理由の文。外から来た文字は `escapeHtml` を通し、style 属性は書かない（D0079） |
 | `vscode/src/view/externalHtml.ts` | 画面 | 外で書き換わったときの帯：差分の文字は `escapeHtml` を通す |
 | `vscode/src/infra/fsWorkDirSource.ts` | 基盤 | 口 `WorkDirSource` の実装：段のログの中身に加えて更新時刻（`stat`）も読み、成果物は通常のファイルだけを、更新時刻（`lstat`）と先頭 256 KiB まで読む。1 回の読みは、合計が 4 MiB に届いたら残りを読まない（最大でも 4 MiB + 256 KiB 未満） |
 | `vscode/src/infra/fsPipes.ts` | 基盤 | 口 `PipeStore` の実装：書いてよい場所を絞る |
@@ -282,6 +290,7 @@ pipe_in.usage
 - 拡張が起こしてよい子プロセスは、作業台の「流す」が起こす決まった形の `pipe-in` 1つだけです（D0078）。起こし方は Tasks API の `ProcessExecution`（シェルを通さず、実行ファイルと引数の配列で起こす）で、`child_process` は import しません（D0019-AC-21 は変わりません）。実行ファイルは拡張が絶対パスに決めてから渡します（設定 `pipe-in.command` はユーザーの設定の値だけ。名前だけなら PATH の絶対の項目から探し、Windows では `.exe`・`.com` だけ）。引数は `--pipe=`・`--project=`・依頼メモがあるときだけ `--text=` で、パネルから来る値は依頼メモだけです。信頼していないワークスペースでは拡張が動かず（`capabilities.untrustedWorkspaces`）、流す前にも `vscode.workspace.isTrusted` を見ます。`env` は足しません。
 - 成果物のプレビューのために読む成果物は、記録から作った一覧にある名前の、通常のファイルだけです（`lstat` で種類と更新時刻を見て、`readHead` で先頭 256 KiB まで読みます。1 回の読みは、合計が 4 MiB に届いたら残りを読みません。最大でも 4 MiB + 256 KiB 未満）。symlink・フォルダは読まず、「まだない」と同じ扱いです。確かめてから開くまでのあいだに通常のファイルが symlink へ差し替えられる競合は塞いでいません（口は `'r'` だけで開く6つのまま変えず、差し替えるには作業フォルダに書ける別のプロセスが要り、見えるのは使う人自身の画面だけだからです）。`00_input.md` の先頭 4 KiB と `state.json` は、これまでどおり symlink を辿ります。中身は `view/` の部品が許すタグだけの HTML に直して、描き直しの HTML に入れます（メッセージの種類と CSP は変えません）。変換でふくらむ HTML は出す側でも抑えます（表は 100 列・セル 20,000・HTML の長さが入力の約 20 倍（省略の一文も入ります）まで、1 回の描き直しのプレビューの中身は合計約 8 MiB 文字まで。超えたところから先は案内だけ）。成果物の選びとスクロールはパネルのスクリプトの変数だけで持ち、保存しません。
 - 選んだ実行は、VSCode がワークスペースごとに用意する `workspaceState`（キー `pipe-in.selectedRun`）に、場所の目印と実行の目印だけを書きます（`vscode/src/app/selection.ts`。work_dir・プロジェクト・worktree には書きません）。書くのは、行を押したとき・ボタンが確認待ちの実行を先に選んだとき・作業台の「流す」で流したとき（流したパイプの実行を選ぶ。D0078）です。
+- 実行パネルで見ていた画面・タブ・絞り込み・書きかけの返事は、VSCode がページに用意する `setState` に残します（`vscode/src/view/panelScript.ts` の `remember`・`recall`。D0111）。隠したパネルが作り直されても戻すためで、パネルを閉じると消え、ファイルには書きません。成果物とログの選び・スクロールの位置は残しません。
 - 作業台の「保存した版」と、閉じたときの下書きは、VSCode が拡張に用意する保存場所（`storageUri`、無ければ `globalStorageUri`）の `pipe-versions/pipe-in-<名前>/<版の id>.json` にだけ書きます。プロジェクトには書きません（`vscode/src/infra/fsVersions.ts` が場所を絞ります）。外で書き換わったパイプを取り込む前の形も、同じ場所に `-external`（取り込む前の保存済みの形）と `-draft`（保存していない変更があったとき）で残します。書き込み先は増えません。パイプのフォルダの `pipe.toml`・`layout.json`・`prompts/*.md` は見張って読み直すだけで、書きません（`vscode/src/app/externalReload.ts`）。
 - 色はすべて `var(--vscode-*)`。外部の読み込みはしません。ログから来た文字は必ず `escapeHtml` を通します。
 - パネルの CSP はインラインの `style="…"` 属性を捨てます。位置や大きさは描いたあとに `el.style.*` で入れ、決まった見た目はクラスにします（`vscode/src/webview/csp.test.ts` が検査します）。

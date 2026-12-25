@@ -121,9 +121,10 @@ test('D0017-AC-18: 詳細のメタの経過は、基準の秒だけを HTML に�
 
 test('D0019-AC-76: 1回目のバナー（class="banner"）の枠は無くなり、最終の結果・いま動いている段・確認待ちの文言は詳細に残る', () => {
   for (const view of [runningView(83), waitingView(40), finishedView()]) assert.doesNotMatch(renderViewBody(view), /class="banner"/);
-  assert.match(renderViewBody(finishedView()), /最終の結果：PASSED/);
-  assert.match(renderViewBody(runningView(83)), /いま：設計/);
-  assert.match(renderViewBody(waitingView(40)), /要件定義の確認を待っている/);
+  // D0111 で直した：文言はタブ「いま」の見出しになった
+  assert.match(renderViewBody(finishedView()), /結果：合格/);
+  assert.match(renderViewBody(runningView(83)), /設計を進めています/);
+  assert.match(renderViewBody(waitingView(40)), /要件定義の文書を確かめてください/);
 });
 
 // at・since が無い記録（古い版）。節の並び・状態は変えず、時間の要素・動きの印は出さない
@@ -299,12 +300,14 @@ test('D0019-AC-55: パネルの本体は 上のバー → 左の一覧 → 右�
   const detail = body.indexOf('class="detail"');
   assert.ok(top >= 0 && list > top && detail > list, '上のバー → 一覧 → 詳細');
   assert.ok(detail < body.indexOf('<svg'), '図は詳細の中');
-  assert.match(body, /要件定義の確認を待っている/);
+  assert.match(body, /要件定義の文書を確かめてください/);
   assert.match(body, /<g class="node [^"]*\bis-waiting\b/);
 });
 
 test('D0017-AC-18: 詳細の「図と出力」は 注意 → 理由 → 時間（図の枠）、出力、時系列 の順で、時間の節は理由の欄のあとにある。成果物は成果物のタブ', () => {
-  const html = htmlOf(finishedView());
+  // D0111 で直した：前に「いま」のタブ（文書を開くボタンを持つ）が増えたので、「図と出力」のパネルから先を見る
+  const page = htmlOf(finishedView());
+  const html = page.slice(page.indexOf('data-detail-panel="diagram"'));
   const times = html.indexOf('class="times"');
   assert.ok(times > 0, '時間の節がある');
   assert.ok(html.indexOf('data-reasons-for="') > 0, '理由の欄がある');
@@ -355,14 +358,16 @@ test('D0019-AC-67: max-width の @media は 800px と 1100px の 2 つだけで�
   assert.equal(count(css, /@media[^{]*max-width\s*:\s*640px/g), 0, '1回目の 640px は無い');
 });
 
-test('D0019-AC-67: 800px 以下で 1 列（一覧が上・詳細が下）になり、一覧（.sidebar）の高さは画面の約 35% まで（max-height: 35vh）', () => {
+test('D0019-AC-67（D0111 で直した）: 800px 以下で 1 列になり、左の一覧（.sidebar）はたたむ。代わりに詳細の上に「実行の一覧」のボタンが出て、入口へ戻れる', () => {
   const inside = parseCss(layoutCss()).filter((r) => r.media !== null && /max-width\s*:\s*800px/.test(r.media));
   assert.ok(inside.length > 0, '800px の @media の中に規則がある');
   assert.ok(
     inside.some((r) => selectorOf('app-body').test(r.selector) && /grid-template-columns\s*:\s*(1fr|minmax\(0,\s*1fr\))|flex-direction\s*:\s*column/.test(r.body)),
     '.app-body が 1 列',
   );
-  assert.ok(inside.some((r) => selectorOf('sidebar').test(r.selector) && /max-height\s*:\s*35vh/.test(r.body)), '.sidebar { max-height: 35vh }');
+  assert.ok(inside.some((r) => selectorOf('sidebar').test(r.selector) && /display\s*:\s*none/.test(r.body)), '.sidebar { display: none }');
+  assert.ok(inside.some((r) => /\.detail > \.back$/.test(r.selector.trim()) && /display\s*:\s*inline-flex/.test(r.body)), '詳細の上のボタンが見える');
+  assert.match(renderViewBody(runningView(83)), /<main class="detail"[^>]*><button type="button" class="back" data-open-entry/);
 });
 
 test('D0019-AC-67: 1100px 以下では、「図と出力」の中（.split）も 1 列に縦に積む（図 → 出力 → 時系列）', () => {

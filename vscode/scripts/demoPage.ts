@@ -41,7 +41,7 @@ export interface Demo {
 /** 下に載せる、拡張の本物の画面（確認用のページ out/preview/ の名前。拡張子なし） */
 export const SCREENS = [
   { key: 'running', label: '動いている', note: '差し戻しを受けて、2 回目の実装をしているところです。「成果物」を押すと、段が書いた文書を読めます。', light: 'run-panel-artifacts-light', dark: 'run-panel-artifacts-dark' },
-  { key: 'waiting', label: '確認待ち', note: '要件定義が終わり、人の返事を待っています。ほかの実行の確認待ちも、左の一覧で分かります。', light: 'run-panel-runs-light', dark: 'run-panel-runs-dark' },
+  { key: 'waiting', label: '確認待ち', note: '2 つの実行が、人の返事を待っています。「文書を読む」を押すと、確かめる文書が開きます。', light: 'run-panel-entry-light', dark: 'run-panel-entry-dark' },
   { key: 'editor', label: 'パイプを組む', note: '段を足したり、つなぎ替えたりして、自分のパイプを作れます。', light: 'pipe-editor-light', dark: 'pipe-editor-dark' },
 ] as const;
 

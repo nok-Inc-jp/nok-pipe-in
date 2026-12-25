@@ -526,6 +526,8 @@ export interface BootOptions {
   mediaListener?: boolean;
   /** 偽の時計の始まり（ミリ秒。既定 1.7e12） */
   startMs?: number;
+  /** D0111：前のページが vscode.setState で残した値（パネルを隠して、また見せたとき）。渡さなければ、getState・setState の無い環境 */
+  state?: { value: unknown };
   /** 作られた節の枠の高さ・位置（scrollHeight・clientHeight・offsetTop・offsetHeight）を決める。起動時と render のあとに作られる節のすべてに当てる */
   layout?: FakeDocument['layout'];
 }
@@ -638,7 +640,15 @@ export function bootPanel(html: string, opts: BootOptions = {}): PanelHarness {
     window,
     ...sandboxApi,
     // vm の中で作られたオブジェクトは、こちらの Object と別物（deepEqual が合わない）なので、JSON を通して写す
-    acquireVsCodeApi: () => ({ postMessage: (m: unknown) => posted.push(JSON.parse(JSON.stringify(m))) }),
+    acquireVsCodeApi: () => ({
+      postMessage: (m: unknown) => posted.push(JSON.parse(JSON.stringify(m))),
+      ...(opts.state === undefined
+        ? {}
+        : {
+            getState: () => opts.state!.value,
+            setState: (v: unknown) => void (opts.state!.value = JSON.parse(JSON.stringify(v))),
+          }),
+    }),
     console,
   };
   vm.runInNewContext(script, sandbox);

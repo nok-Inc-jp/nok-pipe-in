@@ -45,7 +45,7 @@ test('AC-03: 動いている段・出力の見出し・使用量の表は、段�
     { stageLogs: [{ fileName: '03_verify.jsonl', text: logText([promptLine('verify')]) }] },
   );
   const body = renderBody(view);
-  assert.match(body, /いま：図とソースの突き合わせ/);
+  assert.match(body, /図とソースの突き合わせを進めています/);
   assert.match(body, /出力：図とソースの突き合わせ/);
   assert.match(body, /ソースの調査/);
   assert.doesNotMatch(body, /undefined/);
@@ -60,7 +60,7 @@ test('AC-07: 確認待ちを帯とステータスバーに出し、エスケー�
     runs: [stageRunEntry({ stage: 'survey', seq: 1 }), stageRunEntry({ stage: 'draw', seq: 2 })],
   });
   const body = renderBody(view);
-  assert.match(body, /&lt;b&gt;図&lt;\/b&gt;の確認を待っている/);
+  assert.match(body, /&lt;b&gt;図&lt;\/b&gt;の文書を確かめてください/);
   assert.match(body, /docs\/pipeline\/diagrams\/&lt;x&gt;\.md/);
   assert.doesNotMatch(body, /<b>図<\/b>/);
   assert.doesNotMatch(body, /人の確認かもしれない/);

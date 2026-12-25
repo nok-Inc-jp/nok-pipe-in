@@ -86,8 +86,8 @@ function openToolsAndScroll(h: PanelHarness): void {
 
 test('D0050-AC-30: 「エージェント・スキル」のタブを押すと、選ばれているのは tools だけ、見えるパネルは tools だけ。ほかのタブへ移って「図と出力」へも戻せる', () => {
   const h = boot();
-  assert.deepEqual(selectedTabs(h), ['diagram']);
-  assert.deepEqual(shownPanels(h), ['diagram']);
+  assert.deepEqual(selectedTabs(h), ['now'], '初めは「いま」（D0111）');
+  assert.deepEqual(shownPanels(h), ['now']);
   detailTab(h, 'tools').dispatch('click');
   assert.deepEqual(selectedTabs(h), ['tools']);
   assert.deepEqual(shownPanels(h), ['tools']);

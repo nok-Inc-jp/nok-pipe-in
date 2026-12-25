@@ -9,6 +9,7 @@
 // 図の印（.node-stale・点線の枠・玉と光の面を隠す）の CSS はここ。動き（animation・transition）は no-preference の中だけで、見える・見えない・点線・色は外（動きを減らす設定でも印は出る）。
 // 動きは玉（.train）の 1 つだけが infinite を持つ。点滅はしない（脈打ち・明滅は D0102 で外した）。光の面（.glow）は動かない面で、外では隠し、no-preference の中で止めていないときだけ見せる。
 import type { PipelineView } from '../domain/pipelineView.ts';
+import type { StartScreen } from '../domain/entry.ts';
 import type { RunListView } from '../domain/runList.ts';
 import { DEFAULT_RUN_DISPLAY } from '../domain/runDisplay.ts';
 import type { RunDisplay } from '../domain/runDisplay.ts';
@@ -28,7 +29,7 @@ import { USAGE_STYLE } from './usageHtml.ts';
 export { escapeHtml };
 
 const STYLE = `
-body { margin: 0; padding: 0; color: var(--vscode-foreground); background: var(--vscode-editor-background); font-family: var(--vscode-font-family); font-size: var(--vscode-font-size); }
+body { margin: 0; padding: 0; line-break: strict; color: var(--vscode-foreground); background: var(--vscode-editor-background); font-family: var(--vscode-font-family); font-size: var(--vscode-font-size); }
 .banner-msg { margin: 0; }
 .banner-msg.is-failed { color: var(--vscode-charts-red, var(--vscode-errorForeground)); }
 .banner-msg.is-done { color: var(--vscode-charts-green); }
@@ -75,8 +76,8 @@ body { margin: 0; padding: 0; color: var(--vscode-foreground); background: var(-
 .flow .node.is-stale .node-detail { display: none; }
 .flow .node.is-stale .node-stale { display: inline; }
 .flow .node.is-stale .shape { stroke: ${STALE_COLOR}; stroke-dasharray: 4 3; }
-.flow .train { display: none; fill: none; stroke: var(--vscode-charts-blue); stroke-width: 6; stroke-linecap: round; stroke-dasharray: 0 200; }
-.flow .fill { fill: none; stroke: var(--vscode-terminal-ansiCyan, var(--vscode-charts-blue)); stroke-width: 3; stroke-linecap: round; }
+.flow .train, .track .train { display: none; fill: none; stroke: var(--vscode-charts-blue); stroke-width: 6; stroke-linecap: round; stroke-dasharray: 0 200; }
+.flow .fill, .track .fill { fill: none; stroke: var(--vscode-terminal-ansiCyan, var(--vscode-charts-blue)); stroke-width: 3; stroke-linecap: round; }
 .flow .glow { display: none; fill: var(--vscode-charts-blue); fill-opacity: 0.16; stroke: none; }
 .flow .heal-ring { fill: none; stroke: var(--vscode-charts-red, var(--vscode-errorForeground)); stroke-width: 1.4; stroke-dasharray: 3 3; }
 .flow .heal-word { fill: var(--vscode-charts-red, var(--vscode-errorForeground)); font-size: 10.5px; font-weight: 600; paint-order: stroke; stroke: var(--vscode-editor-background); stroke-width: 4px; stroke-linejoin: round; }
@@ -84,16 +85,16 @@ body { margin: 0; padding: 0; color: var(--vscode-foreground); background: var(-
 .flow .loop.is-heal .loop-label { fill: var(--vscode-charts-orange, var(--vscode-foreground)); font-weight: 600; }
 .flow .head.heal-head { fill: var(--vscode-charts-orange, var(--vscode-foreground)); }
 @media (prefers-reduced-motion: no-preference) {
-  .flow .train { display: inline; animation: train 1.6s ease-in-out infinite; }
+  .flow .train, .track .train { display: inline; animation: train 1.6s ease-in-out infinite; }
   @keyframes train { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -100; } }
-  .flow .fill { transition: stroke-dasharray 1s linear; }
+  .flow .fill, .track .fill { transition: stroke-dasharray 1s linear; }
   .flow:not(.is-still) .glow { display: inline; }
   .flow .loop.is-new .loop-path { animation: flash 1.4s ease-out 1; }
   @keyframes flash { from { stroke-width: 6; } }
 }
-.flow.is-still .train, .flow.is-still .glow { display: none; }
-.flow.is-still .fill { transition: none; }
-.flow .train.is-stale { display: none; }
+.flow.is-still .train, .track.is-still .train, .track.is-quiet .train, .flow.is-still .glow { display: none; }
+.flow.is-still .fill, .track.is-still .fill { transition: none; }
+.flow .train.is-stale, .track .train.is-stale { display: none; }
 .flow .node.is-stale .glow { display: none; }
 .terminal-title { margin: 0 0 4px; font-size: 0.9em; color: var(--vscode-descriptionForeground); }
 .terminal { margin: 0; padding: 8px; flex: 1 1 auto; min-height: 0; overflow: auto; background: var(--vscode-terminal-background, var(--vscode-editor-background)); color: var(--vscode-terminal-foreground, var(--vscode-foreground)); border: 1px solid var(--vscode-panel-border); font-family: var(--vscode-editor-font-family); }
@@ -128,6 +129,7 @@ export function renderPanelHtml(
   list?: RunListView | null,
   staleAfterSec: number | null = null,
   display: RunDisplay = DEFAULT_RUN_DISPLAY,
+  start: StartScreen = 'run',
 ): string {
   const n = escapeHtml(nonce);
   return `<!DOCTYPE html>
@@ -140,7 +142,7 @@ export function renderPanelHtml(
 <style nonce="${n}">${STYLE}${REASONS_STYLE}${TIMES_STYLE}${USAGE_STYLE}${TOOLS_STYLE}${RUN_LIST_STYLE}${GANTT_STYLE}${ARTIFACTS_STYLE}${SHELL_STYLE}</style>
 </head>
 <body>
-<div class="root">${renderViewBody(view, list, staleAfterSec, display)}</div>
+<div class="root">${renderViewBody(view, list, staleAfterSec, display, start)}</div>
 <div class="sr-only" role="alert" data-live="alert"></div>
 <div class="sr-only" role="log" aria-live="polite" data-live="log"></div>
 <script nonce="${n}">${PANEL_SCRIPT}</script>
@@ -154,6 +156,7 @@ export function renderViewBody(
   list?: RunListView | null,
   staleAfterSec: number | null = null,
   display: RunDisplay = DEFAULT_RUN_DISPLAY,
+  start: StartScreen = 'run',
 ): string {
-  return renderShell(view, list ?? emptyListFor(view), staleAfterSec, display);
+  return renderShell(view, list ?? emptyListFor(view), staleAfterSec, display, start);
 }

@@ -19,6 +19,7 @@ const ROW_KEYS = [
   'previous',
   'stage',
   'state',
+  'steps',
   'result',
   'sessionId',
   'costText',
@@ -85,7 +86,7 @@ const STATES: [string, SummarizeInput][] = [
   ['AssistantMessage だけの大きな呼び出し（Agent を 25 回）', input({ stateJson: base.stateJson, stageLogs: [{ fileName: '01_requirements.jsonl', text: logOf('requirements', Array.from({ length: 25 }, (_, i) => assistantTool('Agent', { subagent_type: 'a' }, `a${i}`)), { finished: false }) }] })],
 ];
 for (const [label, given] of STATES) {
-  test(`D0050-AC-40: summarizeRun の戻りのキーは固定の 18 個のまま（${label}。Agent・Skill・入れ子の呼び出しを含む記録でも。今のまま通る。守る）`, () => {
+  test(`D0050-AC-40: summarizeRun の戻りのキーは固定の 19 個のまま（D0111 で段の状態 steps を足した。${label}。Agent・Skill・入れ子の呼び出しを含む記録でも。今のまま通る。守る）`, () => {
     const row = summarizeRun(given, clockAt(0));
     assert.deepEqual(Object.keys(row).sort(), ROW_KEYS);
   });
