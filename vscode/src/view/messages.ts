@@ -12,7 +12,9 @@ import { isRunKey } from '../domain/runs.ts';
 export type ToPanelMessage =
   | { type: 'render'; html: string }
   /** 返事を書けなかった（D0079）。パネルは押す前の状態に戻す */
-  | { type: 'replyRefused' };
+  | { type: 'replyRefused' }
+  /** 実行の画面へ移す（D0111）。作業台から流したとき、入口を見ていても流した実行が見えるように */
+  | { type: 'openRun' };
 export type FromPanelMessage =
   | { type: 'ready' }
   | { type: 'openArtifact'; name: string }

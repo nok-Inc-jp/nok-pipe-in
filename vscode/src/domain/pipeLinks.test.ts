@@ -18,15 +18,15 @@ function sample(): PipeModel {
   const m = newPipe('links');
   m.stages = [
     stage('a', 'research', 100, 100, { next: 'b' }),
-    stage('b', 'branch', 400, 80, { routes: [{ key: 'x', to: 'c' }, { key: 'y', to: END }] }),
-    stage('c', 'research', 700, 100, { next: 'F', check: { on: true, verdict: true, command: '', maxRetries: 2 }, onFail: 'a' }),
-    stage('f1', 'docs', 1050, 40, { check: { on: true, verdict: true, command: '', maxRetries: 2 } }),
-    stage('f2', 'docs', 1050, 200),
-    stage('d', 'verify', 1500, 100, { next: END, onFail: 'a' }),
+    stage('b', 'branch', 80, 400, { routes: [{ key: 'x', to: 'c' }, { key: 'y', to: END }] }),
+    stage('c', 'research', 100, 700, { next: 'F', check: { on: true, verdict: true, command: '', maxRetries: 2 }, onFail: 'a' }),
+    stage('f1', 'docs', 20, 1040, { check: { on: true, verdict: true, command: '', maxRetries: 2 } }),
+    stage('f2', 'docs', 240, 1040),
+    stage('d', 'verify', 80, 1400, { next: END, onFail: 'a' }),
   ];
-  m.frames = [{ id: 'F', name: 'g', x: 1000, y: 0, w: 320, h: 340, next: 'd' }];
-  m.start = { x: -200, y: 110 };
-  m.end = { x: 1800, y: 110 };
+  m.frames = [{ id: 'F', name: 'g', x: 0, y: 1000, w: 460, h: 160, next: 'd' }];
+  m.start = { x: 150, y: -200 };
+  m.end = { x: 150, y: 1700 };
   return m;
 }
 const wire = (kind: Wire['kind'], from: string, to: string, extra: Partial<Wire> = {}): Wire => ({ kind, from, to, owner: from, points: [], ...extra });
@@ -41,7 +41,7 @@ test('D0005-AC-04: 前の段へ戻すケーブルを抜くと、判定はオン�
   assert.match(r.message, /この段をやり直す/);
 });
 
-test('AC-51: 次の段のケーブルは、右にある段・枠・終わりへ差し直せる', () => {
+test('AC-51: 次の段のケーブルは、下にある段・枠・終わりへ差し直せる', () => {
   for (const [to, want] of [['c', 'c'], ['F', 'F'], [END, END]] as const) {
     const m = sample(), r = replug(m, wire('next', 'a', 'b'), to);
     assert.equal(r.changed, true, to);
@@ -50,10 +50,10 @@ test('AC-51: 次の段のケーブルは、右にある段・枠・終わりへ�
   }
 });
 
-test('AC-51: 次の段のケーブルを左（前）の段へ差すと断り、何も変えない', () => {
+test('AC-51: 次の段のケーブルを上（前）の段へ差すと断り、何も変えない', () => {
   const m = sample(), r = replug(m, wire('next', 'c', 'F'), 'a');
   assert.equal(r.changed, false);
-  assert.match(r.message, /右/);
+  assert.match(r.message, /下にある段/);
   assert.equal(st(m, 'c').next, 'F');
   assert.equal(st(m, 'c').onFail, 'a'); // 差し戻しには変わらない
 });
@@ -70,7 +70,7 @@ test('AC-52: 分岐のケーブルは、選択肢の名前を残して行き先�
   assert.deepEqual(st(m, 'b').routes, [{ key: 'x', to: 'd' }, { key: 'y', to: END }]);
 });
 
-test('AC-52: 分岐は、同じ行き先がもうある所と、左（前）の段へは差せない', () => {
+test('AC-52: 分岐は、同じ行き先がもうある所と、上（前）の段へは差せない', () => {
   const m = sample();
   const dup = replug(m, wire('route', 'b', 'c', { label: 'x' }), END);
   assert.equal(dup.changed, false);
@@ -109,7 +109,7 @@ test('AC-53: 並列の枠の中の段の差し戻しは、自分だけ（ほか�
   assert.equal(st(m, 'f1').onFail, null);
 });
 
-test('AC-54: 並列の枠から出るケーブルは、右にある段へだけ差し直せる', () => {
+test('AC-54: 並列の枠から出るケーブルは、下にある段へだけ差し直せる', () => {
   const m = sample();
   assert.equal(replug(m, wire('next', 'F', 'd'), END).changed, true);
   assert.equal(m.frames[0]!.next, END);
@@ -144,14 +144,15 @@ test('AC-55: 始まりから出るケーブルは自動なので、抜くこと�
 /** sample に、どこともつながっていない段 n を足したもの */
 function withLoose(): PipeModel {
   const m = sample();
-  m.stages.push(stage('n', 'code', 100, 600));
+  m.stages.push(stage('n', 'code', 700, 100));
   return m;
 }
 const order = (m: PipeModel): string[] => orderStages(m).map((s) => s.id);
 
-test('AC-61: 次の段のケーブルに挟むと A → X → B になり、並びも A, X, B の順になる。場所が足りなければ B から右をずらす', () => {
+test('AC-61: 次の段のケーブルに挟むと A → X → B になり、並びも A, X, B の順になる。場所が足りなければ B から下をずらす', () => {
   const m = withLoose();
-  const before = { b: st(m, 'b').x, c: st(m, 'c').x, f: m.frames[0]!.x, f1: st(m, 'f1').x, end: m.end.x };
+  st(m, 'b').y = 220; // a のすぐ下。挟む場所が足りない
+  const before = { b: st(m, 'b').y, c: st(m, 'c').y, f: m.frames[0]!.y, f1: st(m, 'f1').y, end: m.end.y };
   const r = insertBetween(m, wire('next', 'a', 'b'), 'n');
   assert.equal(r.changed, true);
   assert.ok(r.message.length > 0);
@@ -159,26 +160,26 @@ test('AC-61: 次の段のケーブルに挟むと A → X → B になり、並�
   assert.equal(st(m, 'n').next, 'b');
   const ord = order(m);
   assert.ok(ord.indexOf('a') < ord.indexOf('n') && ord.indexOf('n') < ord.indexOf('b'));
-  assert.ok(st(m, 'n').x > st(m, 'a').x);
-  const shift = st(m, 'b').x - before.b;
-  assert.ok(shift > 0, 'B を右へずらした');
-  // B より右にあるものは、同じだけずれる（枠と中の段・終わりも）
-  assert.equal(st(m, 'c').x - before.c, shift);
-  assert.equal(m.frames[0]!.x - before.f, shift);
-  assert.equal(st(m, 'f1').x - before.f1, shift);
-  assert.equal(m.end.x - before.end, shift);
-  // A より左にあるものは動かない
-  assert.equal(st(m, 'a').x, 100);
+  assert.ok(st(m, 'n').y > st(m, 'a').y);
+  const shift = st(m, 'b').y - before.b;
+  assert.ok(shift > 0, 'B を下へずらした');
+  // B より下にあるものは、同じだけずれる（枠と中の段・終わりも）
+  assert.equal(st(m, 'c').y - before.c, shift);
+  assert.equal(m.frames[0]!.y - before.f, shift);
+  assert.equal(st(m, 'f1').y - before.f1, shift);
+  assert.equal(m.end.y - before.end, shift);
+  // A は動かない
+  assert.deepEqual([st(m, 'a').x, st(m, 'a').y], [100, 100]);
 });
 
 test('AC-61: 間が広ければ、何もずらさない', () => {
   const m = newPipe('wide');
-  m.stages = [stage('a', 'research', 100, 100, { next: 'z' }), stage('z', 'research', 1400, 100, { next: END }), stage('n', 'code', 100, 500)];
-  m.end = { x: 1800, y: 110 };
+  m.stages = [stage('a', 'research', 100, 100, { next: 'z' }), stage('z', 'research', 100, 1400, { next: END }), stage('n', 'code', 700, 100)];
+  m.end = { x: 150, y: 1800 };
   const r = insertBetween(m, wire('next', 'a', 'z'), 'n');
   assert.equal(r.changed, true);
-  assert.equal(st(m, 'z').x, 1400);
-  assert.equal(m.end.x, 1800);
+  assert.equal(st(m, 'z').y, 1400);
+  assert.equal(m.end.y, 1800);
   assert.deepEqual(order(m), ['a', 'n', 'z']);
 });
 

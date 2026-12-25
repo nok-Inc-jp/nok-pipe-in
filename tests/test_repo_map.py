@@ -108,7 +108,7 @@ VSCode 拡張
 /pipe-in の記録を書く（pipe-in record。`start` の `--name`・`--session-id`、`begin` の `--agent` もここ）
 /pipe-in の記録の順序を読むだけで検べる（pipe-in record check。承認より前に次の段が始まっていないか）
 機能ごとの worktree を切る・main に入ったものを片付ける・main に載せ直す（pipe-in worktree new・clean・sync。origin の main を取って使う。D0048・D0049・D0074）と、決定の記録の次の番号を出す（pipe-in decision-number。D0074）
-/pipe-in が打つ記録・worktree・decision-number・spec-check のコマンドを、今のフォルダだけを相手にする形で流す入口（pipe-in skill。allow に入れる。D0049・D0085）
+/pipe-in が打つ記録・worktree・decision-number・spec-check・spec-copy のコマンドを、今のフォルダだけを相手にする形で流す入口（pipe-in skill。allow に入れる。D0049・D0085・D0107）
 要件定義・設計・決定の記録の ID のつながり（要求 → 機能要件・非機能要件 → 受け入れ基準 → 状態遷移のマス）を数えて問題を出す検査（pipe-in skill spec-check。標準ライブラリだけ・読むだけで書かない・旗も引数も取らない。読み方の正規表現と問題の種類はこの 1 ファイルに閉じ込め、`tests/test_rules.py` が D0085 以降の決定の記録にかける。D0085）
 利用者向けの説明（使い方・拡張・パイプ・プラグイン・安全・記録・設定・移行・開発・コマンドを打たない人向けの案内）。README は入口だけ
 初めての人向けの案内（VSCode の「ようこそ」から開く walkthrough。宣言は `contributes.walkthroughs`、手順ごとの本文は Markdown。外から何も読み込まず、自動では開かない。D0072）
@@ -125,7 +125,7 @@ GitHub の PR と issue のテンプレート（PR の本文の節・issue forms
 確認用ページ：開発用の新しい記録の見本（`driver: "pipe-dev"`・費用と使用量が取れない・段が 1 秒ほどで終わる短い記録を一時フォルダに書いて、`run-panel-dev-*` を出す）
 時系列の確認待ちの字の置き場所（右・左・帯の下。純粋な関数。`ganttHtml.ts` だけが使う）
 確認用ページ：返事を受け付けている確認待ちの見本（印 `reply_wait` のある記録・ボタンの出ない記録を一時フォルダに書いて、`run-panel-reply-runs-*` を出す。`window.__previewReply(name)` で、描き直しと送ったあとを送る）
-画面のデザインの土台（ブランド「プラグ」の色の決まり・部品と画面の見本。Claude のデザインのキャンバスの写し）
+画面のデザインの土台（ブランド「プラグ」の色の決まり・部品と画面の見本。画面の原本は Figma で、`docs/design/canvas/` は D0106 までの写し。D0107）
 ロゴ（README に載せる SVG。明るい表示用と暗い表示用）とロゴの動き（HTML と GIF。検査は `tests/test_plug_logo.py`）、README とガイドの画像（明暗の PNG）、撮り直しの手順
 画面用の見本の記録（本体の流れを差し替えた runner で作る。README とガイドの画像と確認用のページが読む。4つ：完了・動いている2つ（うち1つは、戻る矢印が光る描き直しの素材）・確認待ち）
 画面の確認用のページ（開発用。`npm run preview`）。ページの種類と名前の一覧は `docs/assets/README.md`、確かめる手順は `.claude/skills/pipe-in/screen-check.md`。ページごとの作り方（見本の記録の持ち方）は、次の「確認用ページ：…」の行に 1 ページ 1 行で書く
@@ -160,7 +160,7 @@ GENERATOR_KINDS = {
     "cli.py": "作る", "design.py": "作る", "render.py": "作る", "detect.py": "作る", "legacy.py": "作る",
     "findings_check.py": "作る", "quorum.py": "作る",
 }
-DEV_TOOLS = ("record.py", "record_order.py", "worktree.py", "decision_number.py", "skill_cmd.py", "spec_check.py")
+DEV_TOOLS = ("record.py", "record_order.py", "worktree.py", "decision_number.py", "skill_cmd.py", "spec_check.py", "spec_copy.py")
 CHAT_PARTS = ("chat.py", "capability.py", "chat_record.py")
 
 # ---- SVG の安全の決まり（許すものの一覧。D0099 の設計の SVG の安全の決まり） -----------------------------------------------
@@ -631,7 +631,7 @@ def test_D0099_AC_05_generatorの直下のpyはどれか1つの品に1回ずつ�
 
 
 def test_D0099_AC_05_pipe_inの添え書きに開発用とプラグインの部品がある():
-    """D0099-AC-05: design.md の地図に、pipe_in/dev/ の record.py・record_order.py・worktree.py・decision_number.py・skill_cmd.py・spec_check.py を「開発用」とする句と、
+    """D0099-AC-05: design.md の地図に、pipe_in/dev/ の record.py・record_order.py・worktree.py・decision_number.py・skill_cmd.py・spec_check.py・spec_copy.py を「開発用」とする句と、
     pipe_in/pipe/ の chat.py・capability.py・chat_record.py を「プラグイン」とする句がある。"""
     part = need_part(need(DESIGN_MD), MAP_JA, "docs/development/design.md")
     clauses = re.split(r"[、。\n]", part)

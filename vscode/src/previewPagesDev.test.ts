@@ -283,7 +283,7 @@ test('D0090-AC-05: devPageHtml のページ（画面で見る前の素材）：�
   await withTempDir(async (dest) => {
     for (const theme of ['light', 'dark'] as const) {
       const out = await html(dest, theme);
-      assert.match(out, /<strong>取れない<\/strong>/, `${theme}: 上のバーの費用は「取れない」`);
+      assert.match(out, /・費用 取れない<\/span>/, `${theme}: メタの費用は「取れない」`);
       assert.match(out, /data-usage-unavailable/, `${theme}: 使用量の欄`);
       assert.match(out, /使用量は取れません/, `${theme}: 使用量の理由`);
       assert.doesNotMatch(out, /\$0\.000/, `${theme}: $0.000 は出ない`);

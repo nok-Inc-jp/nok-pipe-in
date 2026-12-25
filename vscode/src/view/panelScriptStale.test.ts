@@ -379,6 +379,12 @@ const visibleKeys = (h: PanelHarness): string[] =>
     .querySelectorAll('li[data-group]')
     .filter((li) => li.closest('[hidden]') === null)
     .map((li) => li.querySelector('button[data-run]')!.getAttribute('data-run')!);
+/** 入口の行（状態のタブは、D0111 で左の一覧から入口へ移した） */
+const entryKeys = (h: PanelHarness): string[] =>
+  h.doc
+    .querySelectorAll('li[data-entry]')
+    .filter((li) => !li.hidden)
+    .map((li) => li.querySelector('[data-open-run]')!.getAttribute('data-open-run')!);
 const selectedOf = (h: PanelHarness, attr: string): string[] =>
   h.doc
     .querySelectorAll(`button[${attr}]`)
@@ -392,14 +398,17 @@ test('D0021-AC-23: 絞り込みの文字と、状態のタブ・詳細のタブ�
   h.typeText(filterInput(h), 'main');
   h.doc.querySelector('button[data-list-tab="done"]')!.dispatch('click');
   h.doc.querySelector('button[data-detail-tab="usage"]')!.dispatch('click');
-  const keys = ['here|survey', 'here|review', 'here|archive/20261016-090000'];
+  const done = ['here|survey', 'here|review', 'here|archive/20261016-090000'];
+  const main = visibleKeys(h);
+  assert.equal(main.length, 6, 'main の行だけ');
   const kept = (): void => {
     assert.equal(filterInput(h).value, 'main');
     assert.deepEqual(selectedOf(h, 'data-list-tab'), ['done']);
     assert.deepEqual(selectedOf(h, 'data-detail-tab'), ['usage']);
-    assert.deepEqual(visibleKeys(h), keys);
+    assert.deepEqual(visibleKeys(h), main);
+    assert.deepEqual(entryKeys(h), done);
   };
-  assert.deepEqual(visibleKeys(h), keys);
+  kept();
   assert.equal(isStale(h, 'm'), true);
   render(h, listBody('612'));
   assert.equal(isStale(h, 'm'), true, '続く描き直し');
@@ -431,6 +440,7 @@ const scroller = (h: PanelHarness, name: string): FakeNode => {
 
 test('D0021-AC-23: 一覧・図の枠・出力・時系列のスクロール位置は、is-stale が付いたあと・続く描き直しのあと・is-stale が外れる描き直しのあとも残る', () => {
   const h = bootList({ layout: LAYOUT });
+  h.doc.querySelector('button[data-detail-tab="diagram"]')!.dispatch('click');
   render(h, listBody('612'));
   assert.equal(isStale(h, 'm'), true, '対照：is-stale が付いている');
   scroller(h, 'list').scrollTop = 150;

@@ -625,7 +625,7 @@ def unattended_form_problems(text: str) -> list[str]:
 def test_D0073_AC_42_unattended_mdは補助ファイルの一覧HELPERSに入っている_守る():
     """D0073-AC-42: unattended.md が補助ファイルの一覧 HELPERS に入る（合計の字数・置き換えの語・前の名前・移す前の語の検査に、4 つ目が載る。
     外すと合計の上限を抜ける道になる）。（今のまま通る。守る）"""
-    assert "unattended.md" in HELPERS and len(HELPERS) == 4 and len(set(HELPERS)) == 4
+    assert "unattended.md" in HELPERS and len(HELPERS) == 5 and len(set(HELPERS)) == 5  # 5 つ目は figma.md（D0107）
 
 
 @pytest.mark.parametrize("name", ["record.md", "artifact.md", "screen-check.md"])

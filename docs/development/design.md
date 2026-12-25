@@ -10,7 +10,7 @@
 </picture>
 
 - **アプリ**（配布物 `pipe-in` のコマンド `pipe-in`・VSCode の拡張）：`pipe_in/`（`pipe_in.pipe`・`pipe_in.engine`・`pipe_in.usage`。`pipe_in/dev/` の5段の開発フローも）・`vscode/`・`pipes/`（今までの置き場所）
-  - 添え書き：`pipe_in/` の中でも、`pipe_in/dev/` の `record.py`・`record_order.py`・`worktree.py`・`decision_number.py`・`skill_cmd.py`・`spec_check.py` は開発用（`/pipe-in` のスキルが使う道具）、`pipe_in/pipe/` の `chat.py`・`capability.py`・`chat_record.py` はプラグイン（`pipe-in-gen chat` の中身）が使う。置き場所の表では、使う品の見出しに置く。
+  - 添え書き：`pipe_in/` の中でも、`pipe_in/dev/` の `record.py`・`record_order.py`・`worktree.py`・`decision_number.py`・`skill_cmd.py`・`spec_check.py`・`spec_copy.py` は開発用（`/pipe-in` のスキルが使う道具）、`pipe_in/pipe/` の `chat.py`・`capability.py`・`chat_record.py` はプラグイン（`pipe-in-gen chat` の中身）が使う。置き場所の表では、使う品の見出しに置く。
 - **作る**（同じ配布物のコマンド `pipe-in-gen` の new・design・check・list）：`generator/` の `cli.py`・`design.py`・`render.py`・`detect.py`・`legacy.py`（前の名前の別名。置き場所の表では `pipe_in/legacy.py` と1行にまとめて「共通」に置く）・ひな形 `generator/templates/`・指摘の形 `generator/schemas/`、ひな形の段が呼ぶ `findings_check.py`（`pipe-in-gen findings-check`）・`quorum.py`（`pipe-in-gen quorum`）
 - **プラグイン**（`/plugin install` で入れる。根の `.claude-plugin/marketplace.json` が `./plugin` を指す）：`plugin/`（スキル `/pipe-in:*`・エージェント `pipe-in:pipe-*`（ファイルは `plugin/agents/pipe-*.md`）・フック・`plugin/evals/`）と、`generator/` の裏の道具（配布物 `pipe-in` と一緒に pip で入る） `guard_hook.py`（`pipe-in-gen guard-hook`）・`chat_cmd.py`・`chat_hook.py`（`pipe-in-gen chat`）・`judge_score.py`（`pipe-in-gen judge-score`）
 - **開発用**（このリポジトリを直すときだけ使う。`pipe_in/dev/` の道具は配布物 `pipe-in` に入るが、使うのは `/pipe-in` のスキル）：`.claude/`（スキル `/pipe-*`・エージェント `pipe-in-*`・フック）・`docs/development/`・`docs/decisions/`
@@ -50,6 +50,7 @@
 | 初めての人向けの案内（VSCode の「ようこそ」から開く walkthrough。宣言は `contributes.walkthroughs`、手順ごとの本文は Markdown。外から何も読み込まず、自動では開かない。D0072） | `vscode/package.json`・`vscode/walkthrough/` |
 | 時系列の確認待ちの字の置き場所（右・左・帯の下。純粋な関数。`ganttHtml.ts` だけが使う） | `vscode/src/view/ganttPlace.ts` |
 | 画面の確認用のページ（開発用。`npm run preview`）。ページの種類と名前の一覧は `docs/assets/README.md`、確かめる手順は `.claude/skills/pipe-in/screen-check.md`。ページごとの作り方（見本の記録の持ち方）は、次の「確認用ページ：…」の行に 1 ページ 1 行で書く | `vscode/scripts/preview.ts`・ページを作る関数と木を組み立てる関数 `vscode/scripts/previewPages.ts`・見本の成果物の文章 `vscode/scripts/artifactSamples.ts`・見本の呼び出しの記録 `vscode/scripts/toolsSamples.ts`・上限と費用の表の見本の記録の中身 `vscode/scripts/budgetSamples.ts`・判定とやり直しの見本の記録の中身 `vscode/scripts/checkSamples.ts`・並列の枠の見本の記録の中身 `vscode/scripts/groupSamples.ts` |
+| 触れるデモ（`npm run demo`。D0106）。見本の記録から入口のページを作り、確認用のページのうち載せるものだけを、拡張の出力のフォルダ `out` の中の `demo` に写す（生成物。追跡しない）。Vercel には直下の `vercel.json` がこのフォルダだけを配る | `vscode/scripts/demo.ts`（書き出し）・`vscode/scripts/demoPage.ts`（記録を読んで HTML にする。書き込まない）・見た目 `vscode/scripts/demoCss.ts`・ページの中の動き `vscode/scripts/demoScript.ts`・`vercel.json` |
 | 確認用ページ：会話の道の記録の見本（`driver: "pipe-chat"`・使用量が取れない記録を一時フォルダに書いて、`run-panel-chat-*` を出す） | `vscode/scripts/chatSamples.ts` |
 | 確認用ページ：開発用の新しい記録の見本（`driver: "pipe-dev"`・費用と使用量が取れない・段が 1 秒ほどで終わる短い記録を一時フォルダに書いて、`run-panel-dev-*` を出す） | `vscode/scripts/devSamples.ts` |
 | 確認用ページ：返事を受け付けている確認待ちの見本（印 `reply_wait` のある記録・ボタンの出ない記録を一時フォルダに書いて、`run-panel-reply-runs-*` を出す。`window.__previewReply(name)` で、描き直しと送ったあとを送る） | `vscode/scripts/replySamples.ts` |
@@ -96,7 +97,7 @@
 
 | やりたいこと | 場所 |
 | --- | --- |
-| このリポジトリを開発する Claude Code のスキル | `.claude/skills/pipe-in/`（必ず守る決まりは `SKILL.md` の冒頭に置き、長い手順は補助ファイルに分けた：記録のコマンド `.claude/skills/pipe-in/record.md`・`--artifact` の手順 `.claude/skills/pipe-in/artifact.md`・画面の確認の手順 `.claude/skills/pipe-in/screen-check.md`・無人の実行の手順 `.claude/skills/pipe-in/unattended.md`）・`.claude/skills/pipe-help/`・矛盾監査 `.claude/skills/pipe-audit/`・助言 `.claude/skills/pipe-advise/`・審査 `.claude/skills/pipe-judge/`・文書をそろえる `.claude/skills/pipe-docs/`・計画ボード `.claude/skills/pipe-plan/`（ページのひな形 `board.html`）・壁打ち `.claude/skills/pipe-talk/`（要約は手元だけの `docs/talk/<日時>-<名前>.md`。`.gitignore` 済み） |
+| このリポジトリを開発する Claude Code のスキル | `.claude/skills/pipe-in/`（必ず守る決まりは `SKILL.md` の冒頭に置き、長い手順は補助ファイルに分けた：記録のコマンド `.claude/skills/pipe-in/record.md`・`--artifact` の手順 `.claude/skills/pipe-in/artifact.md`・画面の確認の手順 `.claude/skills/pipe-in/screen-check.md`・無人の実行の手順 `.claude/skills/pipe-in/unattended.md`・Figma の仕様書の手順 `.claude/skills/pipe-in/figma.md`）・`.claude/skills/pipe-help/`・矛盾監査 `.claude/skills/pipe-audit/`・助言 `.claude/skills/pipe-advise/`・審査 `.claude/skills/pipe-judge/`・文書をそろえる `.claude/skills/pipe-docs/`・計画ボード `.claude/skills/pipe-plan/`（ページのひな形 `board.html`）・壁打ち `.claude/skills/pipe-talk/`（要約は手元だけの `docs/talk/<日時>-<名前>.md`。`.gitignore` 済み） |
 | 画面の見本を触って比べて決めるスキル `/pipe-design` | `.claude/skills/pipe-design/`（`SKILL.md`・見本の作り方 `mock.md`・★ の保存先と読み方 `favs.md`。見本は対象のリポジトリの `docs/design/`、要約は手元だけの `docs/talk/<日時>-<名前>.md`。D0093） |
 | /pipe-in の段を受け持つサブエージェントと、その書ける場所を絞るフック | `.claude/agents/`（`pipe-in-*`。監査と助言の `pipe-in-auditor`・`pipe-in-advisor` は読むだけで、助言は公式の文書を Web（WebFetch・WebSearch）で読める。助言の報告を採点する審査の `pipe-in-judge` も読むだけで、公式の文書を WebFetch だけで読める。文書係の `pipe-in-documenter` は文書だけを書ける）・`.claude/hooks/pipe_in_guard.py`（標準ライブラリだけ。表に無い `pipe-in-*` と、文字列でない `agent_type` は読むだけにする。判断の途中で例外が出ても止める） |
 | `/pipe-design` の良さの条件の調べ係 | `.claude/agents/pipe-in-ux-researcher.md`（読むだけ・書けない・Bash なし・軽いモデル。Web は UX の出典の場所 `UX_HOSTS` だけで、フック `.claude/hooks/pipe_in_guard.py` が絞る。D0093） |
@@ -105,8 +106,9 @@
 | /pipe-in の記録を書く（pipe-in record。`start` の `--name`・`--session-id`、`begin` の `--agent` もここ） | `pipe_in/dev/record.py` |
 | /pipe-in の記録の順序を読むだけで検べる（pipe-in record check。承認より前に次の段が始まっていないか） | `pipe_in/dev/record_order.py` |
 | 機能ごとの worktree を切る・main に入ったものを片付ける・main に載せ直す（pipe-in worktree new・clean・sync。origin の main を取って使う。D0048・D0049・D0074）と、決定の記録の次の番号を出す（pipe-in decision-number。D0074） | `pipe_in/dev/worktree.py`・`pipe_in/dev/decision_number.py` |
-| /pipe-in が打つ記録・worktree・decision-number・spec-check のコマンドを、今のフォルダだけを相手にする形で流す入口（pipe-in skill。allow に入れる。D0049・D0085） | `pipe_in/dev/skill_cmd.py` |
+| /pipe-in が打つ記録・worktree・decision-number・spec-check・spec-copy のコマンドを、今のフォルダだけを相手にする形で流す入口（pipe-in skill。allow に入れる。D0049・D0085・D0107） | `pipe_in/dev/skill_cmd.py` |
 | 要件定義・設計・決定の記録の ID のつながり（要求 → 機能要件・非機能要件 → 受け入れ基準 → 状態遷移のマス）を数えて問題を出す検査（pipe-in skill spec-check。標準ライブラリだけ・読むだけで書かない・旗も引数も取らない。読み方の正規表現と問題の種類はこの 1 ファイルに閉じ込め、`tests/test_rules.py` が D0085 以降の決定の記録にかける。D0085） | `pipe_in/dev/spec_check.py` |
+| Figma で承認した仕様を決定の記録に写す道具（pipe-in skill spec-copy。標準ライブラリだけ・Figma には触らない・`--write` のときだけ書く。公開してはいけない文字の形と、写しを手で直したことに気づく検査もここに置き、`tests/test_rules.py` が使う。手順は `.claude/skills/pipe-in/figma.md`。D0107） | `pipe_in/dev/spec_copy.py` |
 | GitHub の PR と issue のテンプレート（PR の本文の節・issue forms の不具合と機能の要望・白紙の issue の許可。決まりは workflow.md の「7. PR と issue」） | `.github/pull_request_template.md`・`.github/ISSUE_TEMPLATE/` |
 | 開発のルール・決定の記録 | `docs/development/`・`docs/decisions/` |
 | 文書の形の検査（決定の記録の一覧の昇順・表の行の長さ・.gitattributes の union。D0075） | `tests/test_doc_shape.py`・`.gitattributes` |
@@ -135,7 +137,7 @@
 | アーキテクチャの検査（依存の向き・標準ライブラリだけ。新しい検査は決定ごとの別ファイル。D0075） | `tests/test_architecture.py`・新しい検査は `tests/test_architecture_<名前>.py`（例：`tests/test_architecture_doc_shape.py`） |
 | ロードマップ（目指す姿と段階） | `docs/roadmap.md` |
 | 調べた結果（実験の方法・結果・やり直すためのスクリプトと集計の結果。生のデータは置かない） | `docs/research/`・目次 `docs/research/README.md` |
-| 画面のデザインの土台（ブランド「プラグ」の色の決まり・部品と画面の見本。Claude のデザインのキャンバスの写し） | `docs/design/`・`docs/design/README.md` |
+| 画面のデザインの土台（ブランド「プラグ」の色の決まり・部品と画面の見本。画面の原本は Figma で、`docs/design/canvas/` は D0106 までの写し。D0107） | `docs/design/`・`docs/design/README.md` |
 | ロゴ（README に載せる SVG。明るい表示用と暗い表示用）とロゴの動き（HTML と GIF。検査は `tests/test_plug_logo.py`）、README とガイドの画像（明暗の PNG）、撮り直しの手順 | `docs/assets/`・`docs/assets/README.md` |
 | 画面用の見本の記録（本体の流れを差し替えた runner で作る。README とガイドの画像と確認用のページが読む。4つ：完了・動いている2つ（うち1つは、戻る矢印が光る描き直しの素材）・確認待ち） | `tests/fixtures/showcase/`・`tests/fixtures/showcase_running/`・`tests/fixtures/showcase_running_next/`・`tests/fixtures/showcase_waiting/`・作り方 `tests/showcase.py` |
 | 作業台から流す引数の形を、拡張（`buildRunCommand`）と本体（`pipe_in.cli._parse_args`）で結ぶ共通の表（見本の記録ではない。拡張と本体のテストが同じ表を読む） | `tests/fixtures/run_command.json` |
@@ -183,6 +185,10 @@ pipe_in.usage
 | `vscode/src/domain/replyWait.ts` | ドメイン | 返事を受け付けている確認待ちの判断 `canReply`、帯に出す `ReplyView`、送ってから 30 秒の判断 `isReplyStalled`、読み直しを続けるかの `isLive`（D0079） |
 | `vscode/src/domain/timestamp.ts` | ドメイン | 時刻の読み方と書き方：記録の時刻を読むことと、手元の時刻の `MM/DD HH:mm` に書くこと |
 | `vscode/src/domain/pipeModel.ts` | ドメイン | パイプのモデル |
+| `vscode/src/domain/pipeOrder.ts` | ドメイン | 段の順番（番号・`pipe.toml` の並び）を、つなぎと今までの順番から決める `settleOrder`（D0109） |
+| `vscode/src/domain/pipeLegacy.ts` | ドメイン | 前の版（左から右）で残した形を、上から下へ並べ直す `downward`（D0109） |
+| `vscode/src/domain/pipeView.ts` | ドメイン | 作業台の見える範囲：開いたときの `openView`・全体を見る `fitView`（D0109）、見せ方を倍率で決める `zoomMode` と表示の `zoomText`、段・帯へ寄る `centerView`・`bandView`（D0110） |
+| `vscode/src/domain/pipeFar.ts` | ドメイン | 俯瞰の図の形：駅・名前の行・行き先の帯・太いケーブルの場所を決める `farMap`、帯に入る段の `bandsOf`（D0110） |
 | `vscode/src/domain/pipeWires.ts` | ドメイン | ケーブルの通り道と曲線 |
 | `vscode/src/domain/pipeLinks.ts` | ドメイン | 抜き差しと間に挟む |
 | `vscode/src/domain/pipeDrop.ts` | ドメイン | 離した点から差す先を決める |
@@ -198,7 +204,11 @@ pipe_in.usage
 | `vscode/src/domain/runs.ts` | ドメイン | 実行の一覧：実行の目印と `archive` の id。流したパイプの実行の目印 `pipeRunKey`（D0078） |
 | `vscode/src/domain/runList.ts` | ドメイン | 実行の一覧：1行の組み立て・状態・並び・状態ごとの件数・ステータスバーの件数に数える行・ボタンで先に出す確認待ちの判断・省く件数・覚えた値の検め |
 | `vscode/src/domain/runDisplay.ts` | ドメイン | 実行パネルの図の表示の設定（D0102）：動きの種類 `RunMotion`（train・fill・none）とやり直しの見せ方 `RunRetry`（arrow・heal）・既定 `DEFAULT_RUN_DISPLAY`・設定の値の読み替え（合わない値は既定）・線を塗る量の曲線 `fillRatio`。純粋で、`vscode`・`node:`・時計を読まない |
-| `vscode/src/domain/retryTrace.ts` | ドメイン | 失敗の跡（D0102）：やり直しで合格した判定の節と不合格の数 `healedNodes`・実行の一覧の跡の行の文 `retryTraceText`（「N回失敗 → やり直しで合格」「検証で不合格」「N回失敗」） |
+| `vscode/src/domain/runTrack.ts` | ドメイン | 道のり（D0111）：図の状態から、段・並列の枠・確認の札・やり直しの矢印を 1 列に並べる `buildTrack`。実行が終わったか `hasEnded` |
+| `vscode/src/domain/nowView.ts` | ドメイン | タブ「いま」（D0111）：確認待ち・動いている・終わったの判断、見出しの元、見せる文書（記録の名前が一覧に無ければ別の文書で代えない）、ログの行の言葉 |
+| `vscode/src/domain/timeBars.ts` | ドメイン | 「かかった時間」（D0111）：時系列のモデルから、段の実行と確認を待った時間を 1 行ずつに並べる |
+| `vscode/src/domain/entry.ts` | ドメイン | 入口（D0111）：初めに見せる画面 `startScreen`・見出し・行のいまの状態の文 |
+| `vscode/src/domain/retryTrace.ts` | ドメイン | 失敗の跡（D0102）：やり直しで合格した判定の節と不合格の数 `healedNodes`・実行の一覧の跡の文 `retryTraceText`（「N 回不合格、直して合格」「検証で不合格」「N 回不合格」） |
 | `vscode/src/domain/worktrees.ts` | ドメイン | 実行の一覧：別の worktree の登録の読み方・ブランチ名や短い ID の取り方・受け入れの判断 |
 | `vscode/src/domain/sessionName.ts` | ドメイン | セッション名の取り方。本体の `session.py` と同じ規則 |
 | `vscode/src/domain/gantt.ts` | ドメイン | 時系列のモデル：段の実行ごとの行・エージェントの帯・確認を待った帯・横軸。「今」は引数。段の表示名の書き方 `labelOf`・通し番号ごとの最初のログ `firstLogBySeq`・受け持ちの決め方 `ownerOf` は、使ったエージェント・スキル・道具の表と共有して `export` する |
@@ -234,10 +244,17 @@ pipe_in.usage
 | `vscode/src/app/runFlow.ts` | アプリケーション | 流す計画：保存済みの形と開いたパイプから `RunContext` を作り、`decideRun` と `buildRunCommand` を通して、起こす値（command・args・cwd）か理由を返す |
 | `vscode/src/view/duration.ts` | 画面 | 時間の書き方 |
 | `vscode/src/view/timesHtml.ts` | 画面 | 図の枠の「時間」の節 |
+| `vscode/src/view/entryHtml.ts` | 画面 | 入口（D0111）：実行の一覧だけの画面。状態のタブ・行・段の数だけ区切った棒。返事のボタンは置かない |
 | `vscode/src/view/runListHtml.ts` | 画面 | 左の実行の一覧 |
-| `vscode/src/view/shellHtml.ts` | 画面 | 上のバー、右の詳細、タブの枠組み |
+| `vscode/src/view/shellHtml.ts` | 画面 | 2 つの画面（入口・実行の画面）の枠組み。上のバー、右の詳細、タブ |
+| `vscode/src/view/trackHtml.ts` | 画面 | 道のり（D0111）の HTML と CSS。戻りの矢印・玉・満ちる線の SVG も |
+| `vscode/src/view/nowHtml.ts` | 画面 | タブ「いま」（D0111）：文書・返事の場所・ログの行・結果と、右の「かかった時間」 |
+| `vscode/src/view/stateIcons.ts` | 画面 | 状態のアイコン（✓・回る矢印・手・×）の SVG。道のりと見出しの札で使う |
 | `vscode/src/view/ganttHtml.ts` | 画面 | 時系列の SVG |
 | `vscode/src/view/staleMark.ts` | 画面 | 止まっているかもしれない印の共通部品：言葉・属性・時間の要素のほか、一覧の行と詳細が同じ「動いている行だけ」の判断を共有する `rowStaleAttrs` も持つ |
+| `vscode/src/view/blockCard.ts` | 画面 | 作業台のカードの中身（番号・種類・名前・注意の札）と、ケーブルの上の「人の確認」の置き場所（D0109）。寄ったときの、字を置く四角 `nearBox`・頼む文の行の数 `askLines`・差し口の名前 `portNames`（D0110） |
+| `vscode/src/view/blockShape.ts` | 画面 | ブロックの形の外形・中の余白・アイコンと、棚と俯瞰で使う小さな形 `tokenInner`・`tokenSvg`（D0110） |
+| `vscode/src/view/farSvg.ts` | 画面 | 俯瞰の図の SVG（`farMap` の形を描くだけ。D0110） |
 | `vscode/src/view/frameStyle.ts` | 画面 | 並列の枠の色の定数 `frameStyle.ts`（`PAR_COLOR` だけ）。作業台 `pipeEditorHtml.ts` と実行パネルの図 `panelHtml.ts` が同じ値を読む |
 | `vscode/src/view/artifactsHtml.ts` | 画面 | タブ「成果物」の左の一覧と右のプレビュー |
 | `vscode/src/view/toolsHtml.ts` | 画面 | タブ「エージェント・スキル」の表と案内と空の文 |
@@ -250,7 +267,7 @@ pipe_in.usage
 | `vscode/src/view/runHtml.ts` | 画面 | 作業台の「流す」の節の中身（起こすコマンドの形・理由・文字数）。外から来た文字は `escapeHtml` を通し、style 属性は書かない |
 | `vscode/src/view/statusBar.ts` | 画面 | ステータスバーの文字と説明：件数の形と、外から来た文字を 1 行にする関数を含む |
 | `vscode/src/view/waitNotice.ts` | 画面 | 確認待ちの知らせの文とボタンの文字 |
-| `vscode/src/view/replyHtml.ts` | 画面 | 確認待ちの帯の、返事の部分（承認・修正を依頼・中止のボタン、修正の入力、中止の確かめ、送ったあと）の HTML と CSS、断った理由の文。外から来た文字は `escapeHtml` を通し、style 属性は書かない（D0079） |
+| `vscode/src/view/replyHtml.ts` | 画面 | タブ「いま」の、返事の部分（承認・修正を依頼・中止のボタン、修正の入力、中止の確かめ、送ったあと）の HTML と CSS、断った理由の文。外から来た文字は `escapeHtml` を通し、style 属性は書かない（D0079） |
 | `vscode/src/view/externalHtml.ts` | 画面 | 外で書き換わったときの帯：差分の文字は `escapeHtml` を通す |
 | `vscode/src/infra/fsWorkDirSource.ts` | 基盤 | 口 `WorkDirSource` の実装：段のログの中身に加えて更新時刻（`stat`）も読み、成果物は通常のファイルだけを、更新時刻（`lstat`）と先頭 256 KiB まで読む。1 回の読みは、合計が 4 MiB に届いたら残りを読まない（最大でも 4 MiB + 256 KiB 未満） |
 | `vscode/src/infra/fsPipes.ts` | 基盤 | 口 `PipeStore` の実装：書いてよい場所を絞る |
@@ -273,6 +290,7 @@ pipe_in.usage
 - 拡張が起こしてよい子プロセスは、作業台の「流す」が起こす決まった形の `pipe-in` 1つだけです（D0078）。起こし方は Tasks API の `ProcessExecution`（シェルを通さず、実行ファイルと引数の配列で起こす）で、`child_process` は import しません（D0019-AC-21 は変わりません）。実行ファイルは拡張が絶対パスに決めてから渡します（設定 `pipe-in.command` はユーザーの設定の値だけ。名前だけなら PATH の絶対の項目から探し、Windows では `.exe`・`.com` だけ）。引数は `--pipe=`・`--project=`・依頼メモがあるときだけ `--text=` で、パネルから来る値は依頼メモだけです。信頼していないワークスペースでは拡張が動かず（`capabilities.untrustedWorkspaces`）、流す前にも `vscode.workspace.isTrusted` を見ます。`env` は足しません。
 - 成果物のプレビューのために読む成果物は、記録から作った一覧にある名前の、通常のファイルだけです（`lstat` で種類と更新時刻を見て、`readHead` で先頭 256 KiB まで読みます。1 回の読みは、合計が 4 MiB に届いたら残りを読みません。最大でも 4 MiB + 256 KiB 未満）。symlink・フォルダは読まず、「まだない」と同じ扱いです。確かめてから開くまでのあいだに通常のファイルが symlink へ差し替えられる競合は塞いでいません（口は `'r'` だけで開く6つのまま変えず、差し替えるには作業フォルダに書ける別のプロセスが要り、見えるのは使う人自身の画面だけだからです）。`00_input.md` の先頭 4 KiB と `state.json` は、これまでどおり symlink を辿ります。中身は `view/` の部品が許すタグだけの HTML に直して、描き直しの HTML に入れます（メッセージの種類と CSP は変えません）。変換でふくらむ HTML は出す側でも抑えます（表は 100 列・セル 20,000・HTML の長さが入力の約 20 倍（省略の一文も入ります）まで、1 回の描き直しのプレビューの中身は合計約 8 MiB 文字まで。超えたところから先は案内だけ）。成果物の選びとスクロールはパネルのスクリプトの変数だけで持ち、保存しません。
 - 選んだ実行は、VSCode がワークスペースごとに用意する `workspaceState`（キー `pipe-in.selectedRun`）に、場所の目印と実行の目印だけを書きます（`vscode/src/app/selection.ts`。work_dir・プロジェクト・worktree には書きません）。書くのは、行を押したとき・ボタンが確認待ちの実行を先に選んだとき・作業台の「流す」で流したとき（流したパイプの実行を選ぶ。D0078）です。
+- 実行パネルで見ていた画面・タブ・絞り込み・書きかけの返事は、VSCode がページに用意する `setState` に残します（`vscode/src/view/panelScript.ts` の `remember`・`recall`。D0111）。隠したパネルが作り直されても戻すためで、パネルを閉じると消え、ファイルには書きません。成果物とログの選び・スクロールの位置は残しません。
 - 作業台の「保存した版」と、閉じたときの下書きは、VSCode が拡張に用意する保存場所（`storageUri`、無ければ `globalStorageUri`）の `pipe-versions/pipe-in-<名前>/<版の id>.json` にだけ書きます。プロジェクトには書きません（`vscode/src/infra/fsVersions.ts` が場所を絞ります）。外で書き換わったパイプを取り込む前の形も、同じ場所に `-external`（取り込む前の保存済みの形）と `-draft`（保存していない変更があったとき）で残します。書き込み先は増えません。パイプのフォルダの `pipe.toml`・`layout.json`・`prompts/*.md` は見張って読み直すだけで、書きません（`vscode/src/app/externalReload.ts`）。
 - 色はすべて `var(--vscode-*)`。外部の読み込みはしません。ログから来た文字は必ず `escapeHtml` を通します。
 - パネルの CSP はインラインの `style="…"` 属性を捨てます。位置や大きさは描いたあとに `el.style.*` で入れ、決まった見た目はクラスにします（`vscode/src/webview/csp.test.ts` が検査します）。

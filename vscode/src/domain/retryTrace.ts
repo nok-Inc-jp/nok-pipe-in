@@ -33,7 +33,7 @@ export function healedNodes(view: PipelineView): Map<NodeId, number> {
 export function retryTraceText(row: RunRow): string | null {
   const n = row.fails ?? 0;
   if (n <= 0) return null;
-  if (row.state === 'done' && row.result === '合格') return `${n}回失敗 → やり直しで合格`;
+  if (row.state === 'done' && row.result === '合格') return `${n} 回不合格、直して合格`;
   if (row.state === 'done' && row.result === '不合格') return '検証で不合格';
-  return `${n}回失敗`;
+  return `${n} 回不合格`;
 }

@@ -31,6 +31,7 @@ import { checkStateJson } from './checkSamples.ts';
 import type { CheckSampleKind } from './checkSamples.ts';
 import { GROUP_BASE_AT, groupLogs, groupStateJson } from './groupSamples.ts';
 import type { GroupSampleKind } from './groupSamples.ts';
+import type { StartScreen } from '../src/domain/entry.ts';
 import { REPLY_NEXT_ID, REPLY_NEXT_SINCE, REPLY_NOW_SEC, REPLY_SAMPLES, REPLY_SINCE, REPLY_ID } from './replySamples.ts';
 import { PIPE_STAGES, hostileSample, implementationSample, longDesignSample, pipeMemoSample, pipeSummarySample } from './artifactSamples.ts';
 import { bareRecordSample, freshSample, sdkSample, skillRecordSample } from './toolsSamples.ts';
@@ -66,7 +67,7 @@ export const WAITING_DIR = path.join(FIXTURES_DIR, 'showcase_waiting');
  * 上限と費用の表の見本（budget。10 段のパイプの記録を一時フォルダに書いて読む）、
  * 返事を受け付けている確認待ちの見本（reply。承認・修正を依頼・中止のボタン。実行の一覧つき。描き直しを送る補助 window.__previewReply つき）。
  */
-export type PanelKind = 'done' | 'running' | 'waiting' | 'runs' | 'runs-omitted' | 'stale' | 'stale-soon' | 'artifacts' | 'tools' | 'budget' | 'check' | 'group' | 'chat' | 'dev' | 'reply';
+export type PanelKind = 'done' | 'running' | 'waiting' | 'runs' | 'runs-omitted' | 'stale' | 'stale-soon' | 'artifacts' | 'tools' | 'budget' | 'check' | 'group' | 'chat' | 'dev' | 'reply' | 'entry';
 
 /** パネルのページ（ファイル名の頭とテーマ）。 */
 export const PANEL_PAGES: readonly [string, Theme][] = [
@@ -106,6 +107,8 @@ export const PANEL_PAGES: readonly [string, Theme][] = [
   ['run-panel-dev-dark', 'dark'],
   ['run-panel-reply-runs-light', 'light'],
   ['run-panel-reply-runs-dark', 'dark'],
+  ['run-panel-entry-light', 'light'],
+  ['run-panel-entry-dark', 'dark'],
   ['run-panel-display-train-light', 'light'],
   ['run-panel-display-train-dark', 'dark'],
   ['run-panel-display-fill-dark', 'dark'],
@@ -138,6 +141,7 @@ export function checkSampleKind(page: string): CheckSampleKind | null {
 export function panelKind(page: string): PanelKind {
   // -reply- は -runs- より先に見る（run-panel-reply-runs-* は実行の一覧つきの返事の見本）
   if (page.includes('-reply-')) return 'reply';
+  if (page.includes('-entry-')) return 'entry';
   if (page.includes('-tools-')) return 'tools';
   if (page.includes('-budget-')) return 'budget';
   if (page.includes('-chat-')) return 'chat';
@@ -613,6 +617,15 @@ const pad2 = (n: number): string => String(n).padStart(2, '0');
 export interface RunsTreeOptions {
   diagramsQuietSec?: number;
   fixLoginQuietSec?: number;
+  /** 不合格で終わった前の実行の、最後の検証も不合格にする（入口のページ用。既定は、今までのページの値を変えないため、結果だけを不合格にする） */
+  lastVerdictFails?: boolean;
+}
+/** 記録の最後の検証（verdict のある項目）を不合格に替えた runs。 */
+async function runsWithFailedVerdict(workDir: string): Promise<unknown[]> {
+  const { runs } = JSON.parse(await readFile(path.join(workDir, 'state.json'), 'utf8')) as { runs: Record<string, unknown>[] };
+  const last = runs.findLastIndex((r) => r.stage === 'test' && r.verdict !== undefined);
+  const verdict = { status: 'fail', summary: 'AC-03 が不合格（列の順が違う）', failures: [{ criterion: 'AC-03', detail: '部署とメールの列が、画面の表と逆になっている' }], commands: ['pytest -q'], command_check: null };
+  return runs.map((r, i) => (i === last ? { ...r, verdict } : r));
 }
 /** 別の worktree の fix-login の段が始まったのが「今」の何秒前か（既定。diagrams は RUNNING_SEC）。 */
 const FIX_LOGIN_START_SEC = 20;
@@ -664,7 +677,7 @@ export async function buildRunsTree(dest: string, options: RunsTreeOptions = {})
     shiftMs: -24 * HOUR,
     name: 'CSV 出力（1 回目）',
     sessionId: '0d8a3c6f-7e1b-4b25-a9d0-4f6e2c8b1a93',
-    patch: { final: 'TEST_FAILED' },
+    patch: { final: 'TEST_FAILED', ...(options.lastVerdictFails === true ? { runs: await runsWithFailedVerdict(SHOWCASE_DIR) } : {}) },
   });
   await copyRun(SHOWCASE_DIR, path.join(here, 'archive', '20261015-090000'), {
     shiftMs: -48 * HOUR,
@@ -755,7 +768,7 @@ export async function readRunsView(workspace: string, clock: ViewClock, options:
 export function panelRunsPreviewHtml(
   entries: readonly RunsPreviewEntry[],
   theme: Theme,
-  options: { staleAfterSec?: number | null; next?: RunsPreviewEntry; recordPosted?: boolean; recordFull?: boolean; display?: RunDisplay } = {},
+  options: { staleAfterSec?: number | null; next?: RunsPreviewEntry; recordPosted?: boolean; recordFull?: boolean; display?: RunDisplay; start?: StartScreen } = {},
 ): string {
   const staleAfterSec = options.staleAfterSec ?? null;
   // 表示の設定（D0102）。渡さなければ既定（train・arrow）
@@ -774,7 +787,7 @@ export function panelRunsPreviewHtml(
     `return()=>({postMessage(m){${full ? "if(m&&typeof m==='object')window.__posted.push(m);" : record ? "if(m&&typeof m.type==='string')window.__posted.push(m.type);" : ''}` +
     `if(m&&m.type==='selectRun'&&typeof BODIES[m.id]==='string')window.postMessage({type:'render',html:BODIES[m.id]},'*')}})})();</script>`;
   // 関数で置き換える（埋める文字に本体の HTML が入る。$ を置き換えの特別な書き方と取り違えない）
-  const page = withTheme(renderPanelHtml(initial.view, NONCE, initial.listView, staleAfterSec, display), theme).replace('<body>', () => `<body>\n${stub}`);
+  const page = withTheme(renderPanelHtml(initial.view, NONCE, initial.listView, staleAfterSec, display, options.start ?? 'run'), theme).replace('<body>', () => `<body>\n${stub}`);
   const next = options.next;
   if (next === undefined) return page;
   const helper = previewNextScript(renderViewBody(next.view, next.listView, staleAfterSec, display));

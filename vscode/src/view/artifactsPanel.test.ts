@@ -241,7 +241,8 @@ test('D0025-AC-45: 切れた印（cut）の付いた写しは、そのプレビ�
   const { CUT_NOTICE } = await ah();
   const view = buildPipelineView(snapshot({ artifacts: files({ '00_input.md': { text: '短い', mtimeMs: MTIME }, '01_requirements.md': { text: '先頭だけ', mtimeMs: MTIME, cut: true } }) }), CLOCK);
   const doc = parse(renderViewBody(view, undefined));
-  const notices = doc.querySelectorAll('.art-cut');
+  // D0111 で「いま」にも同じ文書が出るようになったので、成果物のタブの中を数える
+  const notices = doc.querySelectorAll('.art-cut').filter((n) => n.closest('.now') === null);
   assert.equal(notices.length, 1);
   assert.equal(notices[0]!.textContent, CUT_NOTICE);
   assert.equal(notices[0]!.closest('[data-art-preview]')?.getAttribute('data-art-preview'), '01_requirements.md');
@@ -640,11 +641,10 @@ test('D0025-AC-70: 「成果物」のタブパネルに、図（.flow）・出�
   assert.match(artifacts!, /class="art\b/, '成果物のタブには成果物の欄が入る');
 });
 
-test('D0025-AC-70: 見えるのは選んだタブだけ（成果物のタブパネルは、初めは hidden）。「成果物を開く」ボタンは今までどおり data-open-artifacts で、成果物の一覧の行は data-artifact を持たない', () => {
+test('D0025-AC-70: 見えるのは選んだタブだけ（成果物のタブパネルは、初めは hidden）。成果物の一覧の行は data-artifact を持たない', () => {
   const out = renderViewBody(viewWith(dev()), undefined);
   const tags = [...out.matchAll(/<[a-z]+\b[^>]*role="tabpanel"[^>]*>/g)].map((m) => m[0]);
-  assert.deepEqual(tags.map((t) => /\bhidden\b/.test(t)), [false, true, true, true]);
-  assert.match(out, /<button\b[^>]*data-open-artifacts[^>]*>[\s\S]*?成果物を開く[\s\S]*?<\/button>/);
+  assert.deepEqual(tags.map((t) => /\bhidden\b/.test(t)), [false, true, true, true, true], '初めに見えるのは「いま」（D0111）');
   const doc = parse(out);
   const rows = doc.querySelectorAll('.art-row');
   assert.equal(rows.length, 7, '成果物の一覧の行（.art-row）が 7 つある');

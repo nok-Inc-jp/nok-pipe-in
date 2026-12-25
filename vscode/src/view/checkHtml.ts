@@ -1,12 +1,12 @@
-// 段の判定の札と、右のパネルの判定の箱（HTML の文字列、純粋）。外から来た文字は escapeHtml を通す。
-// 自分をやり直す判定は図にケーブルを描かないので、札で行き先を示す（D0005）。
+// 段の判定の説明と、右のパネルの判定の箱（HTML の文字列、純粋）。外から来た文字は escapeHtml を通す。
+// 作業台のカードに札は出さない。自分をやり直す判定だけ、種類のとなりに書く（view/blockCard.ts。D0109）。
 import { checkChipText, failKind, failTargets } from '../domain/pipeCheck.ts';
 import type { PipeModel, StageModel } from '../domain/pipeModel.ts';
 import { escapeHtml as esc } from './escape.ts';
 
 const SELF = 'この段をやり直す';
 
-/** カードの判定の札。判定がオフなら null */
+/** 判定の短い文字と、くわしい説明。判定がオフなら null */
 export function checkChip(m: PipeModel, s: StageModel): { text: string; title: string } | null {
   if (!s.check.on) return null;
   const times = `（最大 ${s.check.maxRetries} 回）`;
@@ -14,11 +14,6 @@ export function checkChip(m: PipeModel, s: StageModel): { text: string; title: s
   if (kind === 'self') return { text: checkChipText(kind), title: `不合格なら、${SELF}${times}` };
   const to = m.stages.find((x) => x.id === s.onFail)!;
   return { text: checkChipText(kind), title: `不合格なら「${to.label}」へ戻す${times}` };
-}
-
-export function checkChipHtml(m: PipeModel, s: StageModel): string {
-  const c = checkChip(m, s);
-  return c ? `<span class="chip ok" title="${esc(c.title)}">${esc(c.text)}</span>` : '';
 }
 
 /** 右のパネルの判定の箱。いちばん上にスイッチ。オンのときだけ、判定のしかた・不合格のとき・戻す上限を出す */

@@ -51,7 +51,10 @@ test('D0102-AC-26: train のページ：図が train で、玉が 1 つ（動い
   for (const theme of ['light', 'dark'] as const) {
     const html = await pageHtml('train', theme);
     assert.match(html, /<svg class="flow"[^>]* data-motion="train"/);
-    assert.equal(count(html, /<line class="train"/g), 1, '玉は図の中に 1 つ');
+    // D0111 で直した：玉は図と道のりに 1 つずつ。同時に動くのは、見えているほうだけ
+    const at = html.indexOf('data-detail-panel="diagram"');
+    assert.equal(count(html.slice(at), /<line class="train"/g), 1, '玉は図の中に 1 つ');
+    assert.equal(count(html.slice(0, at), /<line class="train"/g), 1, '道のりの上に 1 つ');
     assert.match(html, /data-motion-stop[^>]*aria-pressed="false">動きを止める</);
     assert.ok(count(html, /<button[^>]*data-run="/g) >= 2, '一覧に実行が 2 つ以上（動いている段の実行と、並列の枠で 3 段が動いている実行）');
   }
@@ -75,13 +78,13 @@ test('D0102-AC-28: none のページ：図が none で、玉・塗り・光の�
   assert.doesNotMatch(html, /data-motion-stop/);
 });
 
-test('D0102-AC-27: heal のページ：判定の節に赤の点線の外枠と「1回失敗 → やり直しで合格」があり、一覧の行にも同じ文の跡（run-trace）がある。不合格で終わった実行の行もある', async () => {
+test('D0102-AC-27: heal のページ：判定の節に赤の点線の外枠と「1回失敗 → やり直しで合格」があり、一覧の行にも跡の文（D0111 から「1 回不合格、直して合格」）がある。不合格で終わった実行の行もある', async () => {
   for (const theme of ['light', 'dark'] as const) {
     const html = await pageHtml('heal', theme);
     assert.ok(count(html, /<rect class="heal-ring"/g) >= 1, '外枠（まだ無い）');
     assert.match(html, /<text class="heal-word"[^>]*>1回失敗 → やり直しで合格<\/text>/);
-    assert.match(html, /<span class="run-trace is-healed">1回失敗 → やり直しで合格<\/span>/, '一覧の行の跡');
-    assert.match(html, /<span class="run-trace is-failed">検証で不合格<\/span>/, '不合格で終わった行の跡');
+    assert.match(html, /<span class="run-sub">1 回不合格、直して合格<\/span>/, '一覧の行の跡');
+    assert.match(html, /<span class="run-sub">検証で不合格<\/span>/, '不合格で終わった行の跡');
     assert.match(html, /class="loop is-heal"|class="loop is-hot is-heal"/, '戻る矢印が is-heal');
     assert.match(html, /やり直し \d回/);
   }

@@ -17,7 +17,7 @@ const THEME_NAMES: Theme[] = ['light', 'dark'];
 
 const CSP_META = /<meta http-equiv="Content-Security-Policy"[^>]*>/g;
 
-// tests/test_rules.py の LOCAL_INFO と同じ4つの書き方（ユーザー名の入ったパス・メールアドレス）
+// pipe_in/dev/spec_copy.py の LOCAL_INFO のうち、同じ4つの書き方（ユーザー名の入ったパス・メールアドレス）
 const LOCAL_INFO: RegExp[] = [
   /[A-Za-z]:[\\/]+Users[\\/]+[A-Za-z0-9_.-]/,
   /(?<![A-Za-z0-9_.-])\/Users\/[A-Za-z0-9_.-]/,
@@ -67,7 +67,7 @@ test('D0009-AC-14: パネルの確認用ページに、段の名前と使用量�
     for (const label of ['要件メモ', '要件定義', '設計', 'テスト先行', '実装', '検証', '判定']) {
       assert.ok(html.includes(label), `${theme}: ${label}`);
     }
-    for (const part of ['使用量', 'モデル別', '利用枠', '成果物', '最終の結果：PASSED']) {
+    for (const part of ['使用量', 'モデル別', '利用枠', '成果物', '結果：合格']) {
       assert.ok(html.includes(part), `${theme}: ${part}`);
     }
   }
@@ -128,7 +128,7 @@ test('D0009-AC-15: 手元の情報の見つけ方そのものが、ユーザー�
   const bad = [`C:\\${U}\\taro\\work`, `C:/${U}/taro/work`, `/${U}/hanako/src`, '/' + 'home/jiro/app', 'mail: someone' + '@' + 'corp.co.jp'];
   for (const text of bad) assert.ok(LOCAL_INFO.some((re) => re.test(text)), text);
   for (const text of ['docs/pipeline', '~/src/myapp', 'D:/work/app']) assert.ok(!LOCAL_INFO.some((re) => re.test(text)), text);
-  assert.ok(readFileSync(path.join(REPO, 'tests', 'test_rules.py'), 'utf8').includes('LOCAL_INFO'), 'Python 側の一覧がある');
+  assert.ok(readFileSync(path.join(REPO, 'pipe_in', 'dev', 'spec_copy.py'), 'utf8').includes('LOCAL_INFO'), 'Python 側の一覧がある');
 });
 
 // ---- D0017：動いている・確認待ちの見本（画面の確認 AC-34〜AC-37 の素材） ----
@@ -222,7 +222,7 @@ test('D0017-AC-35: 確認待ちの見本（showcase_waiting）は要件定義の
   assert.equal(node.waitingSec, 40);
   const body = renderViewBody(view);
   assert.match(body, /<g class="node [^"]*\bis-waiting\b/);
-  assert.match(body, /要件定義の確認を待っている/);
+  assert.match(body, /要件定義の文書を確かめてください/);
 });
 
 test('D0017-AC-34: 確認用ページの一覧に、動いている・確認待ちの明るい・暗いのページ（run-panel-running-*・run-panel-waiting-*）が増える', async () => {
@@ -297,13 +297,13 @@ test('D0019-AC-34: 確認用ページの一覧に、一覧の見本の明るい�
   assert.equal(pages.panelKind('run-panel-waiting-dark'), 'waiting');
 });
 
-test('D0019-AC-34: 見本のページは 上のバー・左の一覧・右の詳細 の 3 領域で、一覧に絞り込み・状態のタブ・見出し、詳細にパンくず・見出し・メタ・タブがある', async () => {
+test('D0019-AC-34: 見本のページは 上のバー・左の一覧・右の詳細 の 3 領域で、一覧に絞り込み・見出し、詳細に見出し・メタ・道のり・タブがある（状態のタブは D0111 で入口へ移した）', async () => {
   const { html, list, detail } = await runsPage('runs', 'dark');
   assert.match(html, /<header\b[^>]*class="topbar"/);
   assert.match(plainText(between(html, 'class="topbar"', 'class="sidebar"')), /pipe-in[\s\S]*docs\/pipeline/);
   assert.match(list, /<input type="search"[^>]*data-keep="filter"/);
-  assert.equal((list.match(/data-list-tab="/g) ?? []).length, 4, '状態のタブ 4 つ');
-  for (const marker of ['class="crumbs"', 'class="head"', 'class="detail-meta"', 'data-detail-tab="diagram"', 'data-detail-tab="artifacts"', 'data-detail-tab="usage"', 'class="pane-diagram"', 'class="pane-gantt"']) {
+  assert.equal((between(html, 'data-screen="entry"', 'data-screen="run"').match(/data-list-tab="/g) ?? []).length, 4, '入口に状態のタブ 4 つ');
+  for (const marker of ['class="head"', 'class="detail-meta"', 'class="track-box"', 'data-detail-tab="now"', 'data-detail-tab="diagram"', 'data-detail-tab="artifacts"', 'data-detail-tab="usage"', 'class="pane-diagram"', 'class="pane-gantt"']) {
     assert.ok(detail.includes(marker), marker);
   }
 });
@@ -312,24 +312,24 @@ test('D0019-AC-34: 見本の一覧の行は 確認待ち → 動いている →
   const { list } = await runsPage('runs', 'dark');
   assert.deepEqual(groupCounts(list), [['waiting', 2], ['running', 2], ['done', 3]]);
   const heads = [...list.matchAll(/<h2 class="run-group-head">([^<]*)<\/h2>/g)].map((m) => m[1]);
-  assert.deepEqual(heads, ['確認待ち', '動いている', '終わった']);
+  assert.deepEqual(heads, ['あなたの確認待ち', '動いている', '終わった']);
   const rows = rowHtmls(list);
   assert.equal(rows.length, 7);
   const done = rows.filter((r) => /data-group="done"/.test(r));
   assert.equal(done.length, 3);
-  assert.equal(done.filter((r) => /不合格/.test(subOf(r))).length, 1, '不合格は 1 行');
+  assert.equal(done.filter((r) => /data-alert="不合格"/.test(r)).length, 1, '不合格で終わったのは 1 行');
   assert.equal(rows.filter((r) => /前の実行/.test(subOf(r))).length, 2, '前の実行は 2 行');
   assert.equal(rows.filter((r) => /別の worktree/.test(subOf(r))).length, 2, '別の worktree は 2 行');
 });
 
-test('D0019-AC-34: 各行に セッション名・パイプ名 · ブランチ · 状態 · 今の段・ID の先頭 8 文字・日付 が読める（読めない「—」が無い）。別の worktree の行にブランチ名が付く', async () => {
+test('D0019-AC-34（D0111 で直した）: 各行に セッション名・時間か日付・今の段か結果 が読め、パイプ名とブランチは title にある（読めない「—」が無い）。別の worktree の行にブランチ名が付く', async () => {
   const { list } = await runsPage('runs', 'dark');
   for (const r of rowHtmls(list)) {
     assert.match(r, /<span class="run-session">[^<]+<\/span>/);
-    assert.match(r, /<span class="run-id">[^<—]{8}<\/span>/, 'ID の先頭 8 文字');
-    assert.match(r, /<span class="run-date">\d{2}\/\d{2}<\/span>/);
+    assert.match(r, /\stitle="[^"]+・[^"]+"/, 'パイプ名・ブランチ');
+    assert.match(r, /<span class="run-time">(\d{2}\/\d{2}|<span class="elapsed" data-elapsed="\d+">[\d:]+<\/span>)<\/span>/);
     assert.doesNotMatch(r, />—</, '見本は読めない項目を持たない');
-    assert.ok(subOf(r).length > 6, `2 行目に パイプ名 · ブランチ · 状態 · 今の段: ${subOf(r)}`);
+    assert.ok(subOf(r).length >= 2, `2 行目に 今の段か結果: ${subOf(r)}`);
   }
   const branches = [...new Set([...list.matchAll(/data-branch="([^"]*)"/g)].map((m) => m[1]))].sort();
   assert.deepEqual(branches, ['feat/export-csv', 'fix/login', 'main']);
@@ -343,7 +343,7 @@ test('D0019-AC-34: 見本のセッション名は 見本の題（要件メモの
   const rows = rowHtmls(list);
   const sessions = rows.map((r) => /<span class="run-session">([^<]+)<\/span>/.exec(r)![1]!);
   assert.equal(new Set(sessions).size >= 4, true, `題がばらける: ${sessions.join(' / ')}`);
-  const ids = rows.map((r) => /<span class="run-id">([^<]+)<\/span>/.exec(r)![1]!);
+  const ids = rows.map((r) => /\sdata-sid="([^"]+)"/.exec(r)![1]!);
   assert.equal(new Set(ids).size, ids.length, 'ID は行ごとに違う');
   assert.ok(rows.some((r, i) => !subOf(r).startsWith(sessions[i]!)), '名前とパイプ名は別');
 });

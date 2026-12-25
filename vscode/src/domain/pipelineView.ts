@@ -238,6 +238,8 @@ export interface PipelineView {
    * 印の対象でない run・更新時刻が読めない・時計が無いときは null（省いてもよい）
    */
   quietSec?: number | null;
+  /** 前の実行（archive）の記録。もう動かないので、途中の記録でも「動いている」「確認待ち」と見ない（D0111） */
+  previous?: true;
   /** 実行が2回以上ある段の、回ごとの時間と合計 */
   stageTimes: StageTimes[];
   /** 時系列（段の実行ごとの行・エージェントの帯・確認を待った帯・横軸） */
@@ -846,6 +848,7 @@ export function buildPipelineView(snapshot: WorkDirSnapshot, clock?: ViewClock, 
     revisions: buildRevisions(record, stageLabels),
     elapsed: overallElapsed(record, runningLog, nodes, clock, waitingMark),
     quietSec,
+    ...(snapshot.previous === true ? { previous: true as const } : {}),
     stageTimes: buildStageTimes(record, stageLabels),
     gantt: buildGantt({
       record,

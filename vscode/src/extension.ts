@@ -52,6 +52,7 @@ import { isLive } from './domain/replyWait.ts';
 import { replyRefusalText } from './view/replyHtml.ts';
 import { HERE, pipeRunKey } from './domain/runs.ts';
 import type { RunKey } from './domain/runs.ts';
+import { startScreen } from './domain/entry.ts';
 import { frontWaitingKey } from './domain/runList.ts';
 import type { RunListView, RunRow } from './domain/runList.ts';
 import { DEBOUNCE_MS, POLL_MS, PRESENCE_CHECK_MS, WATCH_GLOB, createGeneration, createPoller, shouldPoll } from './app/refreshPolicy.ts';
@@ -479,6 +480,12 @@ async function showRun(options: { keepSelection?: boolean } = {}): Promise<void>
   if (!options.keepSelection && (await selectWaiting())) await render();
   if (panel) {
     panel.reveal();
+    if (options.keepSelection) {
+      // 今流した実行を選び直した中身を先に送り、入口を見ていてもその実行の画面へ移す（D0111）
+      await render();
+      const open: ToPanelMessage = { type: 'openRun' };
+      void panel?.webview.postMessage(open);
+    }
     return;
   }
   if (!target) {
@@ -549,7 +556,9 @@ async function showRun(options: { keepSelection?: boolean } = {}): Promise<void>
   if (current) {
     // 最初の HTML は世代に関わらず入れる（捨てると空のパネルが残る）。一覧などの取り込みは、最後に始めた読み込みのときだけ。
     // ステータスバーはここでは直さない（捨てた読み込みの分も含め、パネルが送る ready で呼ぶ render が直す）
-    created.webview.html = renderPanelHtml(current.view, randomBytes(16).toString('base64'), current.listView, current.staleAfterSec, current.display);
+    // 急いで見る実行が 2 つ以上なら入口から始める。作業台から流したときは、その実行の画面から（D0111）
+    const start = options.keepSelection ? 'run' : startScreen(current.listView.rows);
+    created.webview.html = renderPanelHtml(current.view, randomBytes(16).toString('base64'), current.listView, current.staleAfterSec, current.display, start);
     if (loads.isCurrent(mine)) {
       adopt(current);
       watchRemote(current.otherDir);

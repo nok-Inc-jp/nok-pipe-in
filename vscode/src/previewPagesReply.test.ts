@@ -153,7 +153,7 @@ test('D0079-AC-39: reply-pipe の行（パイプ・印あり）：パイプの�
   assert.notEqual(replyOf(viewOf(e)), null);
   assert.equal(rowOf(e).state, 'waiting');
   assert.ok(hasButtons(bodyOf(e)));
-  assert.match(plain(bodyOf(e)), new RegExp(`${replyOf(viewOf(e))!.label}の確認を待っている`));
+  assert.match(plain(bodyOf(e)), new RegExp(`${replyOf(viewOf(e))!.label}の文書を確かめてください`));
 });
 
 test('D0079-AC-39: pause-dev の行（driver なし・pending_review）：pipe-in --review approve の案内で、ボタンは出ない', async () => {

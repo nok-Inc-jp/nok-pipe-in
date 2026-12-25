@@ -1,13 +1,20 @@
 // 作業台の編集：複製・コピー・貼り付け・まとめて消す・枠に入れる/出す・つなぎをすべて外す・囲んで選ぶ。純粋な関数だけ。
 // 枠に入っているかは位置で決まる（段の中心が枠の中）ので、枠に入れる・出すは段を動かすことで行う。
-import { blockSize, frameOf, freeSpot, membersOf } from './pipeModel.ts';
-import type { Access, FrameModel, PipeModel, Point, Rect, StageModel } from './pipeModel.ts';
+import { FRAME_PAD, blockSize, frameOf, freeSpot, membersOf } from './pipeModel.ts';
+import type { Access, BlockKind, FrameModel, PipeModel, Point, Rect, StageModel } from './pipeModel.ts';
+import { settleOrder } from './pipeOrder.ts';
 
 /** 段の権限を変える。read にすると writes を、docs 以外にすると docs_dir を空にする（画面から作れない組み合わせを持たないため） */
 export function setAccess(stage: StageModel, access: Access): void {
   stage.access = access;
   if (access === 'read') stage.writes = [];
   if (access !== 'docs') stage.docsDir = '';
+}
+
+/** 段の種類を変える。大きさが変わっても、段の中心は同じ縦の線に残す（まっすぐ下りるケーブルが折れないように） */
+export function setKind(stage: StageModel, kind: BlockKind): void {
+  stage.x += (blockSize(stage.kind).w - blockSize(kind).w) / 2;
+  stage.kind = kind;
 }
 
 /** 写したもの（モデルとは切り離した写し） */
@@ -76,6 +83,7 @@ export function pasteClip(m: PipeModel, clip: Clip, offset: Point, newId: (prefi
     m.frames.push(f);
     added.push(f.id);
   }
+  settleOrder(m);
   return added;
 }
 
@@ -137,7 +145,21 @@ export function frameInBlocker(s: StageModel): string | null {
   return null;
 }
 
-/** 段を枠の中（中の段のさらに下）へ動かす。入りきらなければ枠を広げる。next と差し戻しは外す */
+/** 枠 f を、kids がすべて余白を取って入るまで広げる。右へ伸びて重なるときは、右にあるものを同じだけ右へずらす（重なった段が、枠の段になってしまわないように） */
+function growFrame(m: PipeModel, f: FrameModel, kids: readonly StageModel[]): void {
+  const rects = kids.map((s) => ({ x: s.x, y: s.y, ...blockSize(s.kind) })), right = f.x + f.w;
+  const w = Math.max(f.w, ...rects.map((r) => r.x + r.w + FRAME_PAD.side - f.x)), h = Math.max(f.h, ...rects.map((r) => r.y + r.h + FRAME_PAD.bottom - f.y));
+  const outside = [
+    ...m.stages.filter((s) => !kids.includes(s) && !frameOf(m, s)).map((s) => ({ r: { x: s.x, y: s.y, ...blockSize(s.kind) }, items: [s as Point] })),
+    ...m.frames.filter((x) => x !== f).map((x) => ({ r: { x: x.x, y: x.y, w: x.w, h: x.h }, items: [x as Point, ...membersOf(m, x)] })),
+  ].filter((u) => u.r.x >= right);
+  const near = outside.filter((u) => u.r.y < f.y + h && u.r.y + u.r.h > f.y).map((u) => u.r.x);
+  const shift = near.length && w > f.w ? Math.ceil(Math.max(0, f.x + w + 60 - Math.min(...near)) / 10) * 10 : 0;
+  if (shift > 0) for (const u of outside) for (const it of u.items) it.x += shift;
+  Object.assign(f, { w, h });
+}
+
+/** 段を枠の中（中の段の右どなり）へ動かす。入りきらなければ枠を広げる。next と差し戻しは外す */
 export function putInFrame(m: PipeModel, ids: readonly string[], frameId: string): EditResult {
   const f = frameById(m, frameId);
   if (!f) return { changed: false, message: '枠が見つかりません' };
@@ -148,18 +170,18 @@ export function putInFrame(m: PipeModel, ids: readonly string[], frameId: string
     if (why) return { changed: false, message: `${s.label}：${why}` };
   }
   let cut = false;
+  const kids = membersOf(m, f).filter((x) => !stages.includes(x));
   for (const s of stages) {
-    const z = blockSize(s.kind);
-    const inside = membersOf(m, f).filter((x) => x !== s);
-    const y = inside.length ? Math.max(...inside.map((x) => x.y + blockSize(x.kind).h)) + 30 : f.y + 40;
-    if (f.w < z.w + 40) f.w = snap(z.w + 40);
-    s.x = snap(f.x + (f.w - z.w) / 2);
-    s.y = snap(y);
-    if (s.y + z.h + 30 > f.y + f.h) f.h = snap(s.y + z.h + 30 - f.y + 5);
+    const last = kids.reduce<StageModel | null>((a, x) => (a && a.x + blockSize(a.kind).w >= x.x + blockSize(x.kind).w ? a : x), null);
+    s.x = last ? last.x + blockSize(last.kind).w + FRAME_PAD.gap : f.x + FRAME_PAD.side;
+    s.y = last ? last.y : f.y + FRAME_PAD.top;
+    kids.push(s);
+    growFrame(m, f, kids);
     if (s.next !== null || s.onFail !== null) cut = true;
     s.next = null;
     s.onFail = null;
   }
+  settleOrder(m);
   const names = stages.map((s) => `「${s.label}」`).join('');
   return { changed: true, message: `${names}を並列の枠「${f.name}」に入れました${cut ? '（枠の中の段は次の段・差し戻しを持てないので、外しました）' : ''}` };
 }
@@ -172,6 +194,7 @@ export function takeOutOfFrame(m: PipeModel, id: string): EditResult {
   const p = freeSpot(m, z, { x: f.x + f.w + 60 + z.w / 2, y: s.y + z.h / 2 });
   s.x = p.x;
   s.y = p.y;
+  settleOrder(m);
   return { changed: true, message: `「${s.label}」を並列の枠「${f.name}」から出しました` };
 }
 
@@ -189,11 +212,12 @@ export function itemsInRect(m: PipeModel, rect: Rect): string[] {
 
 /**
  * n 回目に貼るときのずらし方。段だけなら少しずつ（40 ずつ）ずらす。
- * 枠を含むときは、写したものの高さ＋60 ずつ下へずらす（枠どうしが重なると、写した段の中心が元の枠に入り、元の枠の段になってしまうため）。
+ * 枠を含むときは、写したものの幅＋60 ずつ右へずらす（枠どうしが重なると、写した段の中心が元の枠に入り、元の枠の段になってしまうため。
+ * 下には、流れの続きの段がある）。
  */
 export function pasteOffset(clip: Clip, n: number): Point {
   if (!clip.frames.length) return { x: 40 * n, y: 40 * n };
-  const tops = [...clip.frames.map((f) => f.y), ...clip.stages.map((s) => s.y)];
-  const bottoms = [...clip.frames.map((f) => f.y + f.h), ...clip.stages.map((s) => s.y + blockSize(s.kind).h)];
-  return { x: 0, y: snap(Math.max(...bottoms) - Math.min(...tops) + 60) * n };
+  const lefts = [...clip.frames.map((f) => f.x), ...clip.stages.map((s) => s.x)];
+  const rights = [...clip.frames.map((f) => f.x + f.w), ...clip.stages.map((s) => s.x + blockSize(s.kind).w)];
+  return { x: snap(Math.max(...rights) - Math.min(...lefts) + 60) * n, y: 0 };
 }

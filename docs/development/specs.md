@@ -36,6 +36,8 @@ ID の決まり（`python -m pipe_in skill spec-check` が読める形。D0085�
 機能ごとに1つ、`docs/decisions/Dnnnn-<名前>.md` を作ります。番号は4けたで、origin の main の最新の記録の次の番号にします。`python -m pipe_in decision-number` が出します（origin から取って見るので、手元の古い main の枝は見ません。今いる作業フォルダの `docs/decisions/` に、もっと大きい番号があればその次にします。夜のまとめ実行では `--branch night/<名前>` で、まとめの枝に積まれた分も見ます。出すだけで、予約はしません。D0074）。名前は英小文字・数字・`-` です。
 `/pipe-in` では、要件定義で番号を決め、検証の段で書き上げます。
 
+**D0107 からの記録は、原本が Figma の仕様書で、ここにあるのはその写しです**（[D0107](../decisions/D0107-figma-source.md)）。直すときは Figma で直し、`python -m pipe_in skill spec-copy <名前> --sum <値>` で違いを確かめてから、`--write` を付けて写し直します。最後の行の印（本文のハッシュと写した日）と本文が合わないと、`tests/test_rules.py` が落ちます。Figma に入れない人が中身を直したいときは、issue か PR の本文に書いてください。手順は `.claude/skills/pipe-in/figma.md` にあります。D0106 までの記録は、今までどおりこのフォルダが原本です。
+
 段の成果物（`docs/pipeline/`）は手元の作業の記録で、追跡しません（[workflow.md](workflow.md) の「段の成果物と決定の記録の分け方」）。追跡して残すのは、**あとから読む人が知りたいこと**だけです。
 
 | 見出し | 書くこと |

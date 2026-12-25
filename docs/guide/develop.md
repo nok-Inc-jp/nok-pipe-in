@@ -39,6 +39,19 @@ cd vscode && npm ci && npm test && npm run typecheck && npm run build
 
 落ちたときは、PR の Checks で `python` か `extension` を開き、落ちた手順のログを見て、手元で同じものを流して直します。ブランチの保護の設定など、くわしくは [docs/development/workflow.md](../development/workflow.md) の「6. CI」にあります。
 
+## 触れるデモ
+
+見本の記録を 1 段ずつ進められるページと、拡張の本物の画面を、1 つのフォルダにまとめて作れます。Claude は呼ばないので、利用料はかかりません。
+
+```bash
+cd vscode && npm ci && npm run demo   # vscode/out/demo/ に index.html と screens/ ができる
+python -m http.server 8000 --bind 127.0.0.1 --directory out/demo   # http://127.0.0.1:8000/ で開く
+```
+
+中身は `tests/fixtures/showcase/` の見本の記録です。受け入れ基準が、設計書のテストの対応表・テスト先行の記録のどちらかに無いと、番号を言って止まります。
+
+Vercel に置くときは、このリポジトリを取り込むだけで作れるように、直下の `vercel.json` に入れ方・作り方・配るフォルダを書いてあります（Root Directory は変えません）。取り込むと、main への push で本番のページが、PR ごとに確認用のページが作り直されます。決めたことは [D0106](../decisions/D0106-demo-page.md) にあります。
+
 ## PR と issue
 
 PR と issue は、`.github/` のテンプレートに沿って書きます。PR を開くと本文に節が入り、issue は「不具合」か「機能の要望」の form で書けます（どちらにも当たらなければ白紙の issue で）。PR のタイトルはコミットの1行目と同じ形にして決定の記録の番号を後ろに付け、流れや依存の向きを示したいときは Mermaid の図を添えられます（任意）。秘密やユーザー名の入ったパスは書かないでください。決まりは [docs/development/workflow.md](../development/workflow.md) の「7. PR と issue」にあります。
@@ -70,13 +83,13 @@ claude -p "/pipe-advise <テーマ>" --max-budget-usd 5 --permission-mode dontAs
 
 ### スキルの構成と許可の規則
 
-`/pipe-in` のスキル（`.claude/skills/pipe-in/`）は、必ず守る決まりを `SKILL.md` の冒頭の「必ず守ること」に置き、長い手順（記録のコマンド・`--artifact`・画面の確認・無人の実行）を同じフォルダの補助ファイル（`record.md`・`artifact.md`・`screen-check.md`・`unattended.md`）に分けています。長い会話では、自動の要約のあとに、呼んだスキルの先頭（5,000 トークンまで。スキル全部で 25,000 トークンまで）しか戻らないため、決まりを先頭に集めました（公式の文書による。日本語 1 字が何トークンかは確かめていません）。
+`/pipe-in` のスキル（`.claude/skills/pipe-in/`）は、必ず守る決まりを `SKILL.md` の冒頭の「必ず守ること」に置き、長い手順（記録のコマンド・`--artifact`・画面の確認・無人の実行・Figma の仕様書）を同じフォルダの補助ファイル（`record.md`・`artifact.md`・`screen-check.md`・`unattended.md`・`figma.md`）に分けています。長い会話では、自動の要約のあとに、呼んだスキルの先頭（5,000 トークンまで。スキル全部で 25,000 トークンまで）しか戻らないため、決まりを先頭に集めました（公式の文書による。日本語 1 字が何トークンかは確かめていません）。
 
 - 手順があやふやになったら、思い出しで進めず、`SKILL.md` と補助ファイルの該当する節を読み直します。補助ファイルが読めないときは、止まって人に伝えます。機能の枝が補助ファイルを持たない古い worktree なら、`git rebase --autostash main` で載せ直してから読み直します。
 - `.claude/settings.json` の `allow` に、手元のテスト・型検査・ビルド・確認用ページの作成と配信の 5 つのコマンドを、完全に一致する形で足しました（`npm --prefix vscode test`・`npm --prefix vscode run typecheck`・`npm --prefix vscode run build`・`npm --prefix vscode run preview`・`python -m http.server 8765 --bind 127.0.0.1 --directory vscode/out/preview`）。コマンドは 1 つずつ流します（つないだときは、どの部分も規則に当たらないと確認が出ます）。
 - `ask`（確認を出す一覧）には、main に入れること（`git merge`・`gh pr merge`）・publish（`npm publish`・`npx vsce publish`・`twine upload`）・`gh issue create`・main へ届きうる `git push` の形（main への push・強制・全部・削除・枝名なしなど。`git -C <フォルダ> push` のような `git` の旗つきの書き方も）・`gh api` の merge と `refs/heads/main` を入れています。`git commit`・枝名を書く `git push -u origin <枝>`・`gh pr create` は入れていません（D0073）。`ask` に当たる操作は、公式の文書では auto モードでも必ず確認になり、実機でも、人が答えるまで進まないことを確かめました（2026-11-02 の夜の実行）。人のいない実行ではその確認で止まったままになるので、人が開始の指示で承認した「無人の実行」だけが、その枝への commit・push・PR の作成を確認なしでできるようにしました（定義と範囲は `CLAUDE.md`。下の「無人の実行の始め方」）。個人の設定（`.claude/settings.local.json`）の `allow` も PreToolUse フックの許可も `ask` を越えません。これは公式の文書によることで、実機では確かめていません。また `ask` は守りの境目ではありません。書かれた形にしか当たらず、別名・`sh -c`・引用符つきの書き方などは通ります。止めるのは `CLAUDE.md` の決まりと GitHub のブランチ保護です（すり抜けの道は [workflow.md](../development/workflow.md) の「6. CI」）。
 - `record` の規則（`python -m pipe_in record …`）は足していません。`--input` で任意のファイルを読め、`--project` で別のフォルダに書けるためです。
-- 代わりに、`python -m pipe_in skill record …`・`python -m pipe_in skill worktree …`・`python -m pipe_in skill decision-number`・`python -m pipe_in skill spec-check` の入口を許しています（`Bash(python -m pipe_in skill:*)`）。`spec-check` は今のフォルダの `docs/pipeline/` の要件定義と設計を読んで、ID のつながり（要求 → 機能要件・非機能要件 → 受け入れ基準）の抜けを数えるだけで、書かず、旗も引数も取りません（[D0085](../decisions/README.md)）。今のフォルダだけを相手にし、`--input`・`--feedback-file`・`--project`・`--config` を断る入口です。あわせて `python --version` と `npm --prefix vscode ci` も、完全に一致する形で許しています（[D0049](../decisions/D0049-skill-shell.md)）。
+- 代わりに、`python -m pipe_in skill record …`・`python -m pipe_in skill worktree …`・`python -m pipe_in skill decision-number`・`python -m pipe_in skill spec-check`・`python -m pipe_in skill spec-copy` の入口を許しています（`Bash(python -m pipe_in skill:*)`）。`spec-check` は今のフォルダの `docs/pipeline/` の要件定義と設計を読んで、ID のつながり（要求 → 機能要件・非機能要件 → 受け入れ基準）の抜けを数えるだけで、書かず、旗も引数も取りません（[D0085](../decisions/README.md)）。`spec-copy` は、Figma から読み戻した仕様（`docs/pipeline/figma_spec.md` だけ）を確かめ、`--write` を付けたときだけ `docs/decisions/` の記録に写します（[D0107](../decisions/D0107-figma-source.md)）。今のフォルダだけを相手にし、`--input`・`--feedback-file`・`--project`・`--config` を断る入口です。あわせて `python --version` と `npm --prefix vscode ci` も、完全に一致する形で許しています（[D0049](../decisions/D0049-skill-shell.md)）。
 - 個人の許可は、`.claude/settings.local.json` に書きます（`.gitignore` 済みで、リポジトリには入りません）。worktree で作業するときも、main の作業フォルダのこのファイルが読まれ、すべての worktree に効きます（公式の文書。v2.1.211 以降）。
 - 足した `allow` の 5 つは、フックが効かないとき（`python` が無い・時間切れなど。下の「フックが働く条件」）と、フックが見ない呼び出し元（メインと、`pipe-in-` で始まらないサブエージェント）では、確認なしで流れます。手元のテスト・型検査・ビルド・確認用ページの作成と配信だけなので、このリスクを受け入れました。
 - 新しい worktree では、その枝の `.claude/settings.json` が読まれます。枝がこの変更より前の main から切られていると、5 つの `allow` はまだありません。共有の `allow` は作業フォルダの信頼のあとに効き、worktree の信頼は main の作業フォルダの場所で見ます（`ask` と `deny` は信頼を待たずに効きます）。どちらも公式の文書によるもので、実機では確かめていません。効かなくても、確認が今までどおり出るだけです。 同じく、D0073 より前の main から切った枝は、`ask` に `git commit`・`git push`・`gh pr create` がまだ残り、その枝では確認が出ます（無人の実行の前に `python -m pipe_in worktree sync` で載せ直します。`sync` は origin の main を取ってから載せます。取れなければ止まり、手元の main に載せるときは `--no-fetch` を付けます）。

@@ -13,7 +13,7 @@
 // 戻る矢印の光り：data-count が前の描き直しより増えたときだけ is-new を付け（動きを減らす設定では付けない）、
 // 光り始めから FLASH_MS のあいだは描き直しをまたいで付け直す。
 // D0019 で足したもの（どれもパネルの中だけで決め、拡張へ送らず、保存もしない）：
-// - 絞り込みの入力（data-keep="filter"）・状態のタブ（data-list-tab）・詳細のタブ（data-detail-tab）・「成果物を開く」（data-open-artifacts）。
+// - 絞り込みの入力（data-keep="filter"。左の一覧だけに効く）・状態のタブ（data-list-tab。入口だけに効く）・詳細のタブ（data-detail-tab）。
 // - 描き直しをまたぐ保持：入力の文字・タブの選び・各枠（data-scroll）のスクロール位置・焦点（data-keep・data-run・data-reasons を持つ要素）と入力の選択範囲。
 //   選んだ run が変わったときは、図の枠・出力・時系列・ページの位置を先頭に戻す（一覧の位置・絞り込み・タブの選びは残す）。
 // - 図の拡大縮小（AC-79）：Ctrl（⌘）＋ホイールと図の枠のボタンで 50%〜200%（10% 刻み）。倍率は svg の width 属性で効かせ、描き直しのあとも付け直す。
@@ -42,6 +42,16 @@ import { FILL_MAX, FILL_MIN, FILL_TAU_SEC } from '../domain/runDisplay.ts';
 // - 読み上げ：描き直しごとに一覧の行（data-done・data-alert・data-name）を見比べ、失敗で終わった行を role="alert" の欄へ、新しく始まった行を role="log" の欄へ textContent で入れる。
 //   最初の描き直し（開いた直後）は覚えるだけ。
 // - 「表示の設定」のボタン（data-display-settings）：{ type: 'openDisplaySettings' } を送る（値は持たない）。
+// D0111 で足したもの（送る知らせの種類は増えない）：
+// - 隠して、また見せたとき：パネルを隠すとページは捨てられ、見せると開いたときの HTML から作り直される（文書をエディタで開いて戻るときも同じ）。
+//   見ていた画面・タブ・絞り込み・くわしい情報の開け閉め・書きかけの「直してほしい点」を vscode.setState に残し、作り直したときに戻す
+//   （パネルを閉じると消える。ファイルには書かない）。書きかけは、同じ識別子の確認にだけ戻す。
+// - 画面（data-screen の entry＝入口・run＝実行の画面）：始めは HTML の data-start。あとは人が押したときだけ替わり、描き直しでは替えない。
+//   入口で行（data-open-run）を押すと、その実行がもう選ばれていればすぐ移る。違えば selectRun を送り、その実行の中身が届いた描き直しで移る（前の実行の中身を見せない）。
+//   「実行の一覧」（data-open-entry）で入口に戻る。移ったら見出し（data-screen-title）に焦点を移す。拡張からの openRun（作業台から流したとき）でも実行の画面に移る。
+// - 詳細のタブ：人が押すまでは HTML の data-detail-default（道のりが作れれば now、無ければ diagram）。入口から開いたときは now から見せる。
+// - 「くわしい情報」（data-more）の開け閉めを、描き直しをまたいで保つ。
+// - 続けて動くものを 1 つにする：「図と出力」を見ているあいだは、道のりの玉を隠す（.track に is-quiet）。止めるボタンは道のりと図の両方に効く。
 export const PANEL_SCRIPT = `
 (function () {
   const vscode = acquireVsCodeApi();
@@ -64,7 +74,10 @@ export const PANEL_SCRIPT = `
   let flashMemo = {};
   let filterText = '';
   let listTab = 'all';
-  let detailTab = 'diagram';
+  let detailTab = null;
+  let screen = null;
+  let opening = null;
+  let moreOpen = false;
   let scrollMemo = {};
   let composing = false;
   let pendingHtml = null;
@@ -84,6 +97,28 @@ export const PANEL_SCRIPT = `
   let replyId = null;
   let replyBefore = 'choose';
   let seenFile = false;
+  let kept = null;
+  function recall() {
+    const s = typeof vscode.getState === 'function' ? vscode.getState() : null;
+    if (!s || typeof s !== 'object') return;
+    if (s.screen === 'entry' || s.screen === 'run') screen = s.screen;
+    if (typeof s.tab === 'string') detailTab = s.tab;
+    if (typeof s.list === 'string') listTab = s.list;
+    if (typeof s.filter === 'string') filterText = s.filter;
+    moreOpen = s.more === true;
+    if (s.draft && typeof s.draft.id === 'string' && typeof s.draft.text === 'string') kept = s.draft;
+  }
+  function remember() {
+    if (typeof vscode.setState !== 'function') return;
+    vscode.setState({
+      screen: screen,
+      tab: detailTab,
+      list: listTab,
+      filter: filterText,
+      more: moreOpen,
+      draft: replyMode === 'revise' ? { id: replyId, text: replyText } : kept,
+    });
+  }
   function fmt(sec) {
     const t = isFinite(sec) && sec > 0 ? Math.floor(sec) : 0;
     const h = Math.floor(t / 3600);
@@ -220,39 +255,87 @@ export const PANEL_SCRIPT = `
     applyPick();
   }
 
-  // ---- 絞り込み・タブ（パネルの中だけ） ----
+  // ---- 画面・絞り込み・タブ（パネルの中だけ） ----
+  function currentTab() {
+    if (detailTab !== null) return detailTab;
+    const tabs = root.querySelector('.detail-tabs');
+    return tabs ? tabs.getAttribute('data-detail-default') : 'diagram';
+  }
+  function applyScreen() {
+    const app = root.querySelector('.app');
+    if (screen === null) screen = app && app.getAttribute('data-start') === 'entry' ? 'entry' : 'run';
+    root.querySelectorAll('[data-screen]').forEach(function (s) { s.hidden = s.getAttribute('data-screen') !== screen; });
+    root.querySelectorAll('[data-more-body]').forEach(function (b) { b.hidden = !moreOpen; });
+    root.querySelectorAll('button[data-more]').forEach(function (b) { b.setAttribute('aria-expanded', moreOpen ? 'true' : 'false'); });
+  }
+  // 行（rows）を test で出し分け、中の行が全部隠れた見出しも隠す。1 つも残らなければ note を見せる
+  function sift(rows, heads, test, note) {
+    let shown = 0;
+    root.querySelectorAll(rows).forEach(function (li) {
+      const on = test(li);
+      li.hidden = !on;
+      if (on) shown += 1;
+    });
+    root.querySelectorAll(heads).forEach(function (s) {
+      s.hidden = !Array.from(s.querySelectorAll(rows)).some(function (li) { return !li.hidden; });
+    });
+    const empty = root.querySelector(note);
+    if (empty) empty.hidden = shown > 0;
+  }
   function applyUi() {
+    applyScreen();
     const input = root.querySelector('input[data-keep="filter"]');
     if (input && input.value !== filterText) input.value = filterText;
     root.querySelectorAll('button[data-list-tab]').forEach(function (b) {
       b.setAttribute('aria-selected', b.getAttribute('data-list-tab') === listTab ? 'true' : 'false');
     });
     const needle = filterText.trim().toLowerCase();
-    let shown = 0;
-    root.querySelectorAll('li[data-group]').forEach(function (li) {
-      const tabOk = listTab === 'all' || li.getAttribute('data-group') === listTab;
-      const textOk = needle === '' || ['data-name', 'data-sid', 'data-branch'].some(function (a) {
+    sift('li[data-group]', 'section[data-group]', function (li) {
+      return needle === '' || ['data-name', 'data-sid', 'data-branch'].some(function (a) {
         return (li.getAttribute(a) || '').toLowerCase().indexOf(needle) !== -1;
       });
-      const on = tabOk && textOk;
-      li.hidden = !on;
-      if (on) shown += 1;
-    });
-    root.querySelectorAll('section[data-group]').forEach(function (s) {
-      s.hidden = !Array.from(s.querySelectorAll('li[data-group]')).some(function (li) { return !li.hidden; });
-    });
-    const empty = root.querySelector('.run-empty');
-    if (empty) empty.hidden = shown > 0;
+    }, '.run-empty');
+    sift('li[data-entry]', 'section[data-entry-group]', function (li) {
+      return listTab === 'all' || li.getAttribute('data-entry') === listTab;
+    }, '[data-entry-empty]');
+    const tab = currentTab();
     root.querySelectorAll('button[data-detail-tab]').forEach(function (b) {
-      b.setAttribute('aria-selected', b.getAttribute('data-detail-tab') === detailTab ? 'true' : 'false');
+      b.setAttribute('aria-selected', b.getAttribute('data-detail-tab') === tab ? 'true' : 'false');
     });
     root.querySelectorAll('[data-detail-panel]').forEach(function (p) {
-      p.hidden = p.getAttribute('data-detail-panel') !== detailTab;
+      p.hidden = p.getAttribute('data-detail-panel') !== tab;
     });
     applyPick();
     applyArtifacts();
     applyReply();
     applyMotion();
+  }
+
+  // ---- 入口と実行の画面の行き来 ----
+  function focusTitle() {
+    const title = Array.from(root.querySelectorAll('[data-screen-title]')).find(function (e) { return e.getAttribute('data-screen-title') === screen; });
+    if (title) title.focus();
+  }
+  function setScreen(next) {
+    screen = next;
+    opening = null;
+    if (next === 'run') detailTab = null;
+    delete scrollMemo.page;
+    if (typeof window.scrollTo === 'function') window.scrollTo(0, 0);
+    remember();
+  }
+  function goTo(next) {
+    captureScroll();
+    setScreen(next);
+    applyUi();
+    restoreScroll();
+    revealArtRow();
+    focusTitle();
+  }
+  function openRun(key) {
+    if (key === pressedRun()) { goTo('run'); return; }
+    opening = key;
+    vscode.postMessage({ type: 'selectRun', id: key });
   }
 
   // ---- 確認待ちの帯の返事（承認・修正を依頼・中止） ----
@@ -279,6 +362,11 @@ export const PANEL_SCRIPT = `
       replyMode = 'choose';
       replyText = '';
       seenFile = false;
+      if (kept !== null && kept.id === id) {
+        replyMode = 'revise';
+        replyText = kept.text;
+        kept = null;
+      }
     }
     if (sent) {
       replyMode = 'sent';
@@ -320,6 +408,7 @@ export const PANEL_SCRIPT = `
       return;
     }
     applyReply();
+    remember();
     if (replyMode === 'revise') {
       const area = root.querySelector('textarea[data-keep="reply-feedback"]');
       if (area) area.focus();
@@ -381,14 +470,18 @@ export const PANEL_SCRIPT = `
   }
   function captureScroll() {
     visibleScrollers().forEach(function (el) {
-      scrollMemo[el.getAttribute('data-scroll')] = { name: el.getAttribute('data-scroll-name'), top: el.scrollTop, left: el.scrollLeft };
+      scrollMemo[el.getAttribute('data-scroll')] = { name: el.getAttribute('data-scroll-name'), top: el.scrollTop, left: el.scrollLeft, end: nearBottom(el) };
     });
     if (typeof window.scrollY === 'number') scrollMemo.page = { top: window.scrollY, left: window.scrollX || 0 };
   }
+  // 出力は、初めて見せるときと、末尾を見ていたときは、末尾へ寄せる（隠れている間は高さが 0 で、末尾を追えないため）
   function restoreScroll() {
     visibleScrollers().forEach(function (el) {
-      const m = scrollMemo[el.getAttribute('data-scroll')];
-      if (m && m.name === el.getAttribute('data-scroll-name')) { el.scrollTop = m.top; el.scrollLeft = m.left; }
+      const name = el.getAttribute('data-scroll');
+      const m = scrollMemo[name];
+      const same = m !== undefined && m.name === el.getAttribute('data-scroll-name');
+      if (name === 'output' && (!same || m.end)) el.scrollTop = el.scrollHeight;
+      else if (same) { el.scrollTop = m.top; el.scrollLeft = m.left; }
     });
     if (scrollMemo.page && typeof window.scrollTo === 'function') window.scrollTo(scrollMemo.page.left, scrollMemo.page.top);
   }
@@ -441,8 +534,8 @@ export const PANEL_SCRIPT = `
   // ---- 動きを止める・動きを減らす（止めた印はこの変数だけで持つ。拡張へは送らず、保存もしない） ----
   function applyMotion() {
     const reduced = reducedMotion();
-    const svg = root.querySelector('svg.flow');
-    if (svg) svg.classList.toggle('is-still', motionStopped);
+    root.querySelectorAll('svg.flow,.track').forEach(function (g) { g.classList.toggle('is-still', motionStopped); });
+    root.querySelectorAll('.track').forEach(function (g) { g.classList.toggle('is-quiet', currentTab() === 'diagram'); });
     root.querySelectorAll('button[data-keep]').forEach(function (b) {
       if (b.getAttribute('data-keep') !== 'motion-stop') return;
       b.setAttribute('aria-pressed', motionStopped ? 'true' : 'false');
@@ -451,19 +544,24 @@ export const PANEL_SCRIPT = `
     });
   }
   // 玉の動きの進み（currentTime）。描き直しで玉の要素が入れ替わっても、同じ実行の同じ段なら続きから走らせる。
+  // 玉は図と道のりに 1 つずつあり、見えているほうだけが動いている。どちらの玉かと段の名前を覚える。
+  function trainKey(t) { return (t.closest('.track') ? 'track ' : 'flow ') + t.getAttribute('data-train'); }
   function trainTime() {
     if (motionStopped || reducedMotion()) return null;
-    const t = root.querySelector('line.train');
-    if (!t || typeof t.getAnimations !== 'function') return null;
-    const a = t.getAnimations()[0];
-    if (!a || a.currentTime === null || a.currentTime === undefined) return null;
-    return { name: t.getAttribute('data-train'), time: a.currentTime };
+    const memo = {};
+    root.querySelectorAll('line.train').forEach(function (t) {
+      if (typeof t.getAnimations !== 'function') return;
+      const a = t.getAnimations()[0];
+      if (a && a.currentTime !== null && a.currentTime !== undefined) memo[trainKey(t)] = a.currentTime;
+    });
+    return memo;
   }
   function restoreTrain(memo, sameRun) {
     if (memo === null || !sameRun || motionStopped || reducedMotion()) return;
-    const t = root.querySelector('line.train');
-    if (!t || typeof t.getAnimations !== 'function' || t.getAttribute('data-train') !== memo.name) return;
-    t.getAnimations().forEach(function (a) { a.currentTime = memo.time; });
+    root.querySelectorAll('line.train').forEach(function (t) {
+      if (typeof t.getAnimations !== 'function' || !Object.prototype.hasOwnProperty.call(memo, trainKey(t))) return;
+      t.getAnimations().forEach(function (a) { a.currentTime = memo[trainKey(t)]; });
+    });
   }
 
   // ---- 読み上げ（見えない欄へ textContent で入れる。HTML として読まない） ----
@@ -519,6 +617,8 @@ export const PANEL_SCRIPT = `
     root.innerHTML = html;
     baseMs = Date.now();
     shownRun = pressedRun();
+    const arrived = opening !== null && opening === shownRun;
+    if (arrived) setScreen('run');
     if (before !== shownRun) {
       delete scrollMemo.diagram;
       delete scrollMemo.output;
@@ -527,6 +627,8 @@ export const PANEL_SCRIPT = `
       delete scrollMemo.artifact;
       delete scrollMemo['artifact-list'];
       delete scrollMemo.detail;
+      delete scrollMemo.now;
+      delete scrollMemo['now-side'];
       delete scrollMemo['panel-artifacts'];
       delete scrollMemo['panel-tools'];
       delete scrollMemo['tools-table'];
@@ -538,11 +640,13 @@ export const PANEL_SCRIPT = `
     applyZoom();
     restoreTrain(train, before === shownRun);
     announceRuns();
+    kept = null;
     restoreScroll();
     revealArtRow();
     markNewLoops();
     startTimer();
-    restoreFocus(key);
+    if (arrived) focusTitle();
+    else restoreFocus(key);
     follow(wasNear);
   }
   function endComposition(event) {
@@ -550,6 +654,7 @@ export const PANEL_SCRIPT = `
     const t = event && event.target;
     if (t && typeof t.matches === 'function' && t.matches('input[data-keep="filter"]')) filterText = t.value;
     if (t && typeof t.matches === 'function' && t.matches('textarea[data-keep="reply-feedback"]')) replyText = t.value;
+    remember();
     if (pendingHtml !== null) {
       const html = pendingHtml;
       pendingHtml = null;
@@ -569,6 +674,7 @@ export const PANEL_SCRIPT = `
       }
       return;
     }
+    if (msg && msg.type === 'openRun') { goTo('run'); return; }
     if (!msg || msg.type !== 'render' || typeof msg.html !== 'string') return;
     if (composing) { pendingHtml = msg.html; return; }
     applyRender(msg.html);
@@ -576,6 +682,7 @@ export const PANEL_SCRIPT = `
   function switchTab(change) {
     captureScroll();
     change();
+    remember();
     applyUi();
     restoreScroll();
     revealArtRow();
@@ -592,8 +699,10 @@ export const PANEL_SCRIPT = `
     if (listBtn) switchTab(function () { listTab = listBtn.getAttribute('data-list-tab'); });
     const detailBtn = target.closest('button[data-detail-tab]');
     if (detailBtn) switchTab(function () { detailTab = detailBtn.getAttribute('data-detail-tab'); });
-    const open = target.closest('button[data-open-artifacts]');
-    if (open) switchTab(function () { detailTab = 'artifacts'; });
+    const row = target.closest('[data-open-run]');
+    if (row) openRun(row.getAttribute('data-open-run'));
+    if (target.closest('button[data-open-entry]')) goTo('entry');
+    if (target.closest('button[data-more]')) { moreOpen = !moreOpen; remember(); applyScreen(); }
     const replyBtn = target.closest('button[data-reply]');
     if (replyBtn && !replyBtn.disabled) onReply(replyBtn.getAttribute('data-reply'));
     const keepBtn = target.closest('button[data-keep]');
@@ -638,11 +747,13 @@ export const PANEL_SCRIPT = `
       if (composing || event.isComposing) return;
       replyText = t.value;
       applyReply();
+      remember();
       return;
     }
     if (!t.matches('input[data-keep="filter"]')) return;
     if (composing || event.isComposing) return;
     filterText = t.value;
+    remember();
     applyUi();
   });
   root.addEventListener('compositionstart', function () { composing = true; });
@@ -660,6 +771,7 @@ export const PANEL_SCRIPT = `
     if (document.visibilityState === 'hidden') stopTimer();
     else startTimer();
   });
+  recall();
   shownRun = pressedRun();
   applyUi();
   applyZoom();

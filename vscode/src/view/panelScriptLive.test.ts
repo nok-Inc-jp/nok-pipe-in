@@ -13,16 +13,25 @@ import { DURATION_TABLE, finishedView, loopSnapshot, reviseView, runningView, se
 
 const NONCE = 'TESTNONCE';
 // D0019: 実行を選ぶボタン（RunPicker）は実行の一覧（RunListView）に置き換わった。期待する動きは変えない
+/** 「図と出力」のタブを開いた状態から始める（D0111 から、初めに見えるのは「いま」） */
+const onDiagram = (h: PanelHarness): PanelHarness => {
+  h.doc.querySelector('button[data-detail-tab="diagram"]')!.dispatch('click');
+  return h;
+};
 const boot = (view: PipelineView, opts?: BootOptions, picker?: RunListView): PanelHarness =>
-  bootPanel(renderPanelHtml(view, NONCE, picker), opts);
+  onDiagram(bootPanel(renderPanelHtml(view, NONCE, picker), opts));
 const body = (view: PipelineView, picker?: RunListView): string => renderViewBody(view, picker);
 const render = (h: PanelHarness, view: PipelineView, picker?: RunListView): void => h.send({ type: 'render', html: body(view, picker) });
 /** 実行 a・b の 2 行の一覧（selected は 'a' か 'b'） */
 const pickerOf = (selected: string): RunListView =>
   listView([row({ key: 'here|a', session: 'A' }), row({ key: 'here|b', session: 'B' })], { selected: `here|${selected}` });
 
-/** 数え上げる要素の今の文字（文書の順。runningView なら [バナー, 動いている段の節]）。 */
-const shown = (h: PanelHarness): string[] => h.doc.querySelectorAll('[data-elapsed]').map((n) => h.text(n));
+/** 数え上げる要素の今の文字（文書の順。runningView なら [メタの経過, 動いている段の節]）。D0111 で増えた道のりと「いま」の分は除く */
+const shown = (h: PanelHarness): string[] =>
+  h.doc
+    .querySelectorAll('[data-elapsed]')
+    .filter((n) => n.closest('.track') === null && n.closest('.now') === null)
+    .map((n) => h.text(n));
 const isNew = (h: PanelHarness, id: string): boolean => h.loop(id).classList.contains('is-new');
 const newLoops = (h: PanelHarness): string[] =>
   h.doc
@@ -193,6 +202,14 @@ test('D0017-AC-25: 時計が戻ったあと visible に戻っても、基準よ�
   assert.deepEqual(shown(h), ['3:23', '1:23']);
 });
 
+test('D0111-AC-03: 道のりの駅と「かかった時間」も、同じ仕組みで増える', () => {
+  const h = boot(runningView(83));
+  const texts = (selector: string): string[] => h.doc.querySelectorAll('[data-elapsed]').filter((n) => n.closest(selector) !== null).map((n) => h.text(n));
+  assert.deepEqual([texts('.track'), texts('.now')], [['1:23'], ['1:23']]);
+  h.advance(5000);
+  assert.deepEqual([texts('.track'), texts('.now')], [['1:28'], ['1:28']]);
+});
+
 // ---- AC-26：数え上げる要素が無いときは回さない ----
 
 test('D0017-AC-26: 数え上げる要素が 1 つも無い記録では、起動してもタイマーを作らない', () => {
@@ -277,7 +294,7 @@ test('D0017-AC-28: 選べる節にフォーカスがあるとき、数え上げ�
   h.node('implement').focus();
   h.advance(2000);
   render(h, view);
-  assert.equal(h.doc.activeElement, h.node('implement'));
+  assert.ok(h.doc.activeElement === h.node('implement'), 'フォーカスが同じ節に戻る');
   assert.equal(shown(h)[1], '1:23');
 });
 

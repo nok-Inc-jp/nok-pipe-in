@@ -54,7 +54,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .btn.primary { background: var(--vscode-button-background); color: var(--vscode-button-foreground); }
 .btn.primary:hover { background: var(--vscode-button-hoverBackground); }
 .btn.small { padding: 1px 8px; font-size: 12px; }
-.zoom { font-family: var(--mono); font-size: 12px; min-width: 44px; text-align: center; }
+.zoom { font-family: var(--mono); font-size: 12px; min-width: 92px; text-align: center; white-space: nowrap; }
 .work { display: grid; grid-template-columns: 92px minmax(0, 1fr) 420px; grid-template-rows: auto minmax(0, 1fr); column-gap: 8px; row-gap: 0; min-height: 0; }
 .work > .shelf, .work > .stage-area, .work > .side { grid-row: 2; }
 /* 外で書き換わったときの帯（D0065）。隠れているあいだは高さを取らない */
@@ -72,7 +72,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .shelf h2 { margin: 0 0 2px; font-size: 11px; color: var(--muted); text-align: center; }
 .tile { display: grid; justify-items: center; gap: 2px; padding: 5px 2px 4px; border: 1px solid transparent; border-radius: 3px; cursor: grab; font-size: 11px; text-align: center; touch-action: none; user-select: none; }
 .tile:hover { border-color: var(--rule); background: var(--vscode-list-hoverBackground); }
-.tile svg { width: 62px; height: 36px; overflow: visible; }
+.tile > svg { width: 44px; height: 30px; overflow: visible; }
 .tile svg .sh { fill: var(--paper); stroke: var(--ink); stroke-width: 1.6; }
 .tile svg .sh.thick { stroke-width: 5; }
 .tile svg .sh.hollow { fill: none; stroke-width: 4; }
@@ -98,13 +98,15 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .plug.grab { cursor: grab; }
 .plug-hit { fill: transparent; }
 .plug.grab:hover .plug-body { stroke-width: 2.4; }
-.in-hand { pointer-events: none; }
+.wires.hand { z-index: 5; pointer-events: none; } .in-hand { pointer-events: none; }
 /* 差した瞬間に、プラグをコンセントへ押し込む */
 .plug-in.snap { animation: plug-snap .22s ease-out; }
 @keyframes plug-snap { from { transform: translateX(-9px); } to { transform: translateX(0); } }
 @media (prefers-reduced-motion: reduce) { .plug-in.snap { animation: none; } }
 .bush { fill: var(--ink); }
-.tag rect { fill: var(--route); } .tag text { fill: var(--on-accent); font-family: var(--mono); font-size: 10.5px; }
+.tag rect { fill: var(--panel); stroke: var(--route); stroke-width: 1.4; } .tag.review rect { stroke: var(--todo); }
+.tag { pointer-events: none; }
+.tag text { fill: var(--ink); font-family: var(--sans); font-size: 12px; font-weight: 600; }
 .node { position: absolute; cursor: move; user-select: none; touch-action: none; }
 .node > svg.shape { position: absolute; inset: 0; overflow: visible; z-index: 1; }
 .node > svg.shape .sh { fill: var(--panel); stroke: var(--ink); stroke-width: 1.6; }
@@ -112,41 +114,88 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .node.sel > svg.shape .sh { fill: var(--sel); stroke-width: 2.6; }
 .node.drop > svg.shape .sh { stroke: var(--route); stroke-width: 3; }
 .frame.drop { border-color: var(--route); }
-.node .body { position: absolute; z-index: 2; display: grid; grid-template-columns: 26px minmax(0, 1fr); grid-template-rows: auto auto 1fr; column-gap: 7px; overflow: hidden; }
-.node .ico { grid-row: 1 / 3; width: 26px; height: 26px; border-radius: 3px; display: grid; place-items: center; color: var(--paper); }
+/* 見せ方の切り替え（D0110）：引くと俯瞰の図、寄るとカードに中身を足す。うすく重ねて替える */
+.world, .far { transition: opacity .18s, visibility .18s; }
+.far { position: absolute; left: 0; top: 0; overflow: visible; transform-origin: 0 0; }
+.stage-area[data-zoom="far"] > .world, .stage-area:not([data-zoom="far"]) > .far { opacity: 0; visibility: hidden; pointer-events: none; }
+.stage-area[data-zoom="far"] { cursor: grab; }
+.far .nm { fill: var(--ink); font-family: var(--sans); font-size: 15px; font-weight: 700; paint-order: stroke; stroke: var(--paper); stroke-width: 3px; stroke-linejoin: round; }
+.far .band-name { fill: var(--ink); font-family: var(--sans); font-size: 20px; font-weight: 700; }
+.far .wire { stroke-width: calc(8px * var(--thin, 1)); } .far .cable-out { stroke-width: calc(10px * var(--thin, 1)); } .far .wire.return { stroke-width: 2.5; stroke-dasharray: 7 5; }
+.far-arrow { fill: var(--return); }
+.band { fill: color-mix(in srgb, var(--route) 12%, transparent); stroke: var(--route); stroke-width: 1.4; }
+.band-tag { cursor: pointer; } .band-tag .bg { fill: var(--panel); stroke: var(--route); stroke-width: 2; } .band-tag:hover .bg { fill: var(--sel); }
+.far-frame { fill: color-mix(in srgb, var(--par) 10%, transparent); stroke: var(--par); stroke-width: 2; }
+.far-st { cursor: pointer; } .far-st .hit { fill: transparent; }
+.far-st .sh { fill: var(--panel); stroke: var(--ink); stroke-width: 1.6; vector-effect: non-scaling-stroke; } .far-st .sh.hollow { fill: none; stroke-width: 1.2; }
+.far-st:hover .sh.thick { stroke-width: 2.6; } .far-st.sel .sh.thick { fill: var(--sel); stroke: var(--vscode-focusBorder); stroke-width: 3; }
+.tk.k-research { color: var(--k-research); } .tk.k-agent { color: var(--k-agent); } .tk.k-docs { color: var(--k-docs); } .tk.k-tests { color: var(--k-tests); }
+.tk.k-code { color: var(--k-code); } .tk.k-verify { color: var(--k-verify); } .tk.k-branch { color: var(--k-branch); } .tk.k-outside { color: var(--k-outside); }
+.far-term .bg { fill: var(--ink); } .far-term .nm { fill: var(--paper); stroke: none; }
+.far-tag { pointer-events: none; } .far-tag text { fill: var(--ink); font-family: var(--sans); font-size: 13px; font-weight: 600; }
+.far-tag .bg { fill: var(--panel); stroke: var(--route); stroke-width: 1.4; } .far-tag.review .bg { stroke: var(--todo); } .far-tag.par .bg { stroke: var(--par); }
+/* 寄ったとき：字は 100% と同じ大きさのまま（図の拡大を打ち消す）、空いた所に頼む文・成果物の名前・差し口の名前を足す */
+.node .ask, .node .out { display: none; }
+[data-zoom="near"] .node:not(.term) .body { transform: scale(calc(1 / var(--z, 1))); transform-origin: 0 0; grid-template-rows: 20px 24px auto; }
+[data-zoom="near"] .node .out { display: block; flex: 0 1 auto; min-width: 40px; margin-left: auto; font-family: var(--mono); font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-zoom="near"] .node .ask { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; grid-column: 2; font-size: 13px; line-height: 17px; color: var(--muted); overflow: hidden; overflow-wrap: anywhere; }
+[data-zoom="near"] .node[data-lines="2"] .ask { -webkit-line-clamp: 2; }
+[data-zoom="near"] .node.sel .ask, [data-zoom="near"] .node.sel .out { color: var(--ink); }
+/* ひし形は横が狭いので、行ごとに真ん中へ寄せる */
+[data-zoom="near"] .node.diamond .body { display: flex; flex-wrap: wrap; justify-content: center; align-content: center; column-gap: 8px; }
+[data-zoom="near"] .node.diamond .head { flex: 0 0 100%; } [data-zoom="near"] .node.diamond .ico { order: 1; } [data-zoom="near"] .node.diamond .lb { order: 2; max-width: calc(100% - 32px); }
+[data-zoom="near"] .node.diamond .out { margin-left: 0; } [data-zoom="near"] .node.diamond .ask { order: 3; flex: 0 0 100%; padding: 0 max(0px, calc(50% - 5.5em)); text-align: center; }
+[data-zoom="near"] .tag > g, [data-zoom="near"] .pname > text { transform: scale(calc(1 / var(--z, 1))); }
+[data-zoom="near"] .frame > .ftab { transform: scale(calc(1 / var(--z, 1))); transform-origin: 0 50%; }
+.pname { display: none; pointer-events: none; } [data-zoom="near"] .pname { display: inline; }
+.pname text { fill: var(--ink); font-family: var(--sans); font-size: 14px; font-weight: 600; paint-order: stroke; stroke: var(--paper); stroke-width: 3px; stroke-linejoin: round; }
+[data-zoom="near"] .node .ask, [data-zoom="near"] .node .out, [data-zoom="near"] .pname { animation: near-in .18s ease-out; }
+@keyframes near-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .world, .far { transition: none; }
+  [data-zoom="near"] .node .ask, [data-zoom="near"] .node .out, [data-zoom="near"] .pname { animation: none; }
+}
+/* カード：1 行目に番号・種類・注意の札、2 行目に名前（D0109）。100% で読める大きさにし、入りきらない字は末尾を「…」にする */
+.node .body { position: absolute; z-index: 2; display: grid; grid-template-columns: 26px minmax(0, 1fr); grid-template-rows: 20px 24px; column-gap: 8px; align-content: center; }
+.node .ico { grid-row: 1 / 3; align-self: center; width: 26px; height: 26px; border-radius: 4px; display: grid; place-items: center; color: var(--paper); }
 .ico.k-research { background: var(--k-research); } .ico.k-agent { background: var(--k-agent); } .ico.k-docs { background: var(--k-docs); } .ico.k-tests { background: var(--k-tests); }
 .ico.k-code { background: var(--k-code); } .ico.k-verify { background: var(--k-verify); } .ico.k-branch { background: var(--k-branch); } .ico.k-outside { background: var(--k-outside); }
 .node .ico svg { width: 17px; height: 17px; }
-.node .head { display: flex; gap: 6px; align-items: baseline; min-width: 0; }
-.node .no { font-family: var(--mono); font-size: 10px; font-weight: 600; background: var(--ink); color: var(--paper); padding: 0 4px; border-radius: 2px; }
-.node .nm { font-family: var(--mono); font-size: 10px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.node .lb { font-weight: 700; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
-.node .chips { grid-column: 1 / -1; display: flex; gap: 3px; overflow: hidden; align-self: end; }
-.node.diamond .body { grid-template-columns: 1fr; text-align: center; justify-items: center; }
-.node.diamond .ico { grid-row: auto; margin: 0 auto 2px; width: 22px; height: 22px; }
-.node.diamond .head, .node.diamond .chips { justify-content: center; }
-.node.term .body { inset: 6px 14px; grid-template-columns: 1fr; text-align: center; place-content: center; }
+.node .head { display: flex; gap: 6px; align-items: center; min-width: 0; }
+.node .no { flex: none; min-width: 18px; text-align: center; font-family: var(--mono); font-size: 12px; font-weight: 700; line-height: 16px; background: var(--ink); color: var(--paper); padding: 0 4px; border-radius: 3px; }
+.node .kd { color: var(--muted); font-size: 14px; line-height: 20px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.node .lb { font-weight: 700; font-size: 16px; line-height: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; min-width: 0; }
+.node .chip { flex: none; font-size: 12px; line-height: 16px; padding: 0 6px; color: var(--ink); }
+.node .chip.review { border-color: var(--todo); }
+.node .chip.warn { color: color-mix(in srgb, var(--return) 80%, var(--ink)); }
+.node.sel .kd, .node.sel .chip.warn { color: var(--ink); }
+.node.diamond .body { grid-template-columns: auto minmax(0, auto); justify-content: center; }
+.node.diamond .head { grid-column: 1 / -1; grid-row: 1; justify-content: center; }
+.node.diamond .ico { grid-row: 2; width: 22px; height: 22px; } .node.diamond .lb { grid-row: 2; }
+.node.term .body { grid-template-columns: 1fr; grid-template-rows: auto; text-align: center; }
 .node.term > svg.shape .sh { fill: var(--ink); }
-.node.term .lb { color: var(--paper); } .node.term .nm { color: var(--paper); opacity: .7; }
+.node.term .lb { color: var(--paper); font-size: 14px; }
 .chip { font-family: var(--mono); font-size: 9.5px; padding: 0 5px; border: 1px solid var(--rule); border-radius: 99px; color: var(--muted); line-height: 15px; white-space: nowrap; }
 .chip.ok { border-color: var(--par); color: var(--par); } .chip.warn { border-color: var(--return); color: var(--return); } .chip.rt { border-color: var(--route); color: var(--route); }
 .chip.sdk { border-color: var(--ink); background: var(--ink); color: var(--paper); }
 .port { position: absolute; width: 30px; height: 22px; cursor: grab; z-index: 4; touch-action: none; opacity: 0; }
-.node .port { right: -32px; top: calc(50% - 11px); }
+/* 下の縁の真ん中から、下向きに出す（絵は右向きなので 90 度回す）。もうケーブルが出ているブロックでは、右へ 70px よける */
+.port { left: calc(50% - 15px); bottom: -28px; transform: rotate(90deg); }
+.wired > .port { left: calc(50% + 55px); }
+.node.diamond.wired > .port { bottom: 0; }
 .port svg { width: 30px; height: 22px; display: block; }
 .port .pb { fill: var(--ink); } .port .pp { fill: var(--muted); stroke: var(--ink); stroke-width: .8; }
 .port:hover .pb { fill: var(--route); }
 .node:hover .port, .node.sel .port, .node.free .port, .frame:hover .port, .frame.free .port, .frame.sel .port { opacity: 1; }
 .frame { position: absolute; border: 2px solid var(--par); border-radius: 24px; background: color-mix(in srgb, var(--par) 7%, transparent); }
 .frame.sel { box-shadow: 0 0 0 3px var(--sel); }
-.frame .ftab { position: absolute; top: -12px; left: 18px; background: var(--par); color: var(--on-accent); font-family: var(--mono); font-size: 11px; padding: 1px 10px; border-radius: 99px; cursor: move; touch-action: none; user-select: none; white-space: nowrap; }
+.frame .ftab { position: absolute; top: -12px; left: 18px; background: color-mix(in srgb, var(--par) 85%, var(--ink)); color: var(--paper); font-family: var(--mono); font-size: 12px; padding: 1px 10px; border-radius: 99px; cursor: move; touch-action: none; user-select: none; white-space: nowrap; }
 .frame .resize { position: absolute; right: 4px; bottom: 4px; width: 14px; height: 14px; border-right: 3px solid var(--par); border-bottom: 3px solid var(--par); cursor: nwse-resize; touch-action: none; }
-.frame .port { right: -32px; top: calc(50% - 11px); }
 .frame .port .pb { fill: var(--par); }
-.toast { position: absolute; left: 10px; bottom: 10px; background: var(--vscode-notifications-background); color: var(--vscode-notifications-foreground); border: 1px solid var(--rule); font-size: 12px; padding: 5px 9px; border-radius: 3px; max-width: calc(100% - 20px); }
-.legend { position: absolute; right: 10px; bottom: 10px; display: grid; gap: 2px; background: var(--panel); border: 1px solid var(--rule); border-radius: 3px; padding: 5px 8px; font-size: 11px; color: var(--muted); }
+.toast { position: absolute; right: 10px; bottom: 10px; z-index: 5; background: var(--vscode-notifications-background); color: var(--vscode-notifications-foreground); border: 1px solid var(--rule); font-size: 12px; padding: 5px 9px; border-radius: 3px; max-width: max(200px, min(400px, calc(50% - 75px))); }
+.legend { position: absolute; left: 10px; bottom: 10px; display: grid; gap: 2px; background: var(--panel); border: 1px solid var(--rule); border-radius: 3px; padding: 5px 8px; font-size: 11px; color: var(--muted); }
 .legend i { display: inline-block; width: 20px; border-top: 5px solid; vertical-align: middle; margin-right: 5px; border-radius: 3px; }
-.legend .ln { border-color: var(--next); } .legend .lr { border-color: var(--route); } .legend .lx { border-color: var(--return); border-top-style: dashed; border-top-width: 3px; } .legend .lp { border-color: var(--par); }
+.legend .ln { border-color: var(--next); } .legend .lr { border-color: var(--route); } .legend .lx { border-color: var(--return); border-top-style: dashed; border-top-width: 3px; }
 .side { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; border: 1px solid var(--rule); border-radius: 3px; min-height: 0; min-width: 0; background: var(--panel); }
 .tabs { display: flex; border-bottom: 1px solid var(--rule); }
 .tabs button { flex: 1; border: 0; background: transparent; padding: 7px 6px; cursor: pointer; font-weight: 700; color: var(--muted); border-bottom: 2px solid transparent; }
@@ -293,7 +342,7 @@ export function renderPipeEditorHtml(o: PipeEditorHtmlOptions): string {
   <span class="path" id="pipe-path"></span>
   <span class="spacer"></span>
   <button type="button" class="btn" id="zoom-out" aria-label="縮小">−</button>
-  <span class="zoom" id="zoom">100%</span>
+  <span class="zoom" id="zoom">100%・ふだん</span>
   <button type="button" class="btn" id="zoom-in" aria-label="拡大">＋</button>
   <button type="button" class="btn" id="fit">全体を見る</button>
   <button type="button" class="btn" id="arrange">自動で並べる</button>
@@ -303,8 +352,9 @@ export function renderPipeEditorHtml(o: PipeEditorHtmlOptions): string {
   <div class="ext-banner" id="ext-banner" role="alert" hidden></div>
   <nav class="shelf" id="shelf" aria-label="ブロックの棚"><h2>ブロック</h2></nav>
   <section class="stage-area" id="area" aria-label="路線図">
+    <svg class="far" id="far" width="1" height="1"></svg>
     <div class="world" id="world"></div>
-    <div class="legend" aria-hidden="true"><span><b>ケーブルの色</b></span><span><i class="ln"></i>次の段</span><span><i class="lr"></i>分岐</span><span><i class="lx"></i>差し戻し</span><span><i class="lp"></i>並列の枠</span></div>
+    <div class="legend" aria-hidden="true"><span><b>ケーブルの色</b></span><span><i class="ln"></i>次の段</span><span><i class="lr"></i>分岐</span><span><i class="lx"></i>差し戻し</span></div>
     <div class="toast" id="toast">読み込んでいます…</div>
   </section>
   <aside class="side">

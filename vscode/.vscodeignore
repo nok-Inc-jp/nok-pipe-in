@@ -6,3 +6,4 @@ package-lock.json
 .gitignore
 scripts/**
 out/preview/**
+out/demo/**

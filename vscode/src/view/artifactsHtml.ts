@@ -120,7 +120,7 @@ function renderRow(entry: ArtifactEntry, picked: boolean): string {
  * プレビューの中身の HTML。.md は Markdown に直し、ほかは pre の文字で出す。向きを変える制御文字は直してから渡す。
  * pre の直後の改行は HTML の決まりで 1 つ捨てられるので、先頭に 1 つ足す（本文が空行で始まっても、空行の数が減らない）。
  */
-function renderContent(entry: ArtifactEntry): string {
+export function renderContent(entry: Pick<ArtifactEntry, 'name' | 'text'>): string {
   const text = displayBody(entry.text);
   return isMarkdownName(entry.name) ? `<div class="md">${renderMarkdown(text)}</div>` : `<pre class="art-plain">\n${escapeHtml(text)}</pre>`;
 }

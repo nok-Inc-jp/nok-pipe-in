@@ -72,7 +72,7 @@ const CUT_NOTICE = '先頭 256 KiB までを表示しています。続きはエ
 const MAX_BYTES = 262_144;
 const DAY_MS = 86_400_000;
 
-// tests/test_rules.py の LOCAL_INFO と同じ4つの書き方（ユーザー名の入ったパス・メールアドレス）
+// pipe_in/dev/spec_copy.py の LOCAL_INFO のうち、同じ4つの書き方（ユーザー名の入ったパス・メールアドレス）
 const LOCAL_INFO: RegExp[] = [
   /[A-Za-z]:[\\/]+Users[\\/]+[A-Za-z0-9_.-]/,
   /(?<![A-Za-z0-9_.-])\/Users\/[A-Za-z0-9_.-]/,
@@ -843,14 +843,15 @@ test('D0025-AC-74: 見本の木・ページを作っても（成果物のペー�
 // 「図と出力」のパネルと「使用量」のパネルの HTML をつないだ文字を測る。「成果物」のパネルは含めない（そこだけが新しい作りになる）。
 // 本体の作り方は preview.ts と同じ（見本の木・時計・目安）。パネルの HTML はテーマに左右されないので、暗いページで測る。
 // runs・stale・stale-soon は D0090 で替えた：別の worktree の確認待ちの行（右端にある幅 5% 未満の待ち）の言葉が、実行の帯の上でなく下の行に出るようになった
+// waiting・runs・stale・stale-soon は D0108 で替えた：いま待っている行（幅の広い待ち）の言葉も、下の行に出るようになった。直す前後の HTML を比べ、違いがこの言葉の位置だけなことを確かめてある（下の PANEL_SHA256_D0102 も同じ）
 const PANEL_SHA256: Record<string, string> = {
   done: '0f69d5fb6f30eb5e5127667fdd8ff945f53e2f1b142bf136d919574837ffdff6',
   running: '415860fd689cd2d52d044307e39ea25d3ab774eeaa8df94beafe7ec33d6d28d8',
-  waiting: '328a5b8a37e76716b0f1bba7d0b9f4d1170979be774040badad97adffe768672',
-  runs: 'd195b4810aa7809eb00f99dd5fce3677ee1f8a86e2705e74537956913499482f',
+  waiting: '06ec164122f8f38edae118ca5b822dc2f46b9c608e2b11014676e8407ee8889e',
+  runs: '0e855cf318de58f0da25efaf141e037147fa00c3dc3bb1c2ead5ed8ccf431bac',
   'runs-omitted': '4faceb5ea285e1115ea7114c0ba4312b26125048b113e55eec53709f6603d22b',
-  stale: 'e8ff13f78e5b82cc6eb65ac65bda8fa25f7a279d5b5df2a3f77713cad3367e62',
-  'stale-soon': '8eaf5f7da580c0c6fe9a906d508c3e0b22a0094adbdcf4a4b573941913cedf83',
+  stale: '13f283a492e31c8d5db2decce80d61be45c161d5d5f9a9f3a069b6f3bdaac239',
+  'stale-soon': '459c1f441cc412a0bfcff791dde199889eb35b637965ccff5ffa7b0e9df99172',
 };
 
 /** 既存のページ 1 種類の「図と出力」「使用量」のパネルをつないだ文字。preview.ts と同じ組み立て（目安は STALE_AFTER_SEC）。 */
@@ -880,22 +881,31 @@ async function existingPagePanels(kind: string): Promise<string> {
 const PANEL_SHA256_D0102: Record<string, string> = {
   done: '30f5cbd81c5b7a701b0ee6c9a0bd6d568436d5a1de314114aecf396b4c91ce5d',
   running: '240e1720bf42ee4f3a8039442b191b3fd07cc598814f3ac5ac2160a399fcbc22',
-  waiting: 'f8d4a46e7a308a9e4cc76e177c4c16d122a0448f7ea9860362bf0819c4e9b296',
-  runs: '979805ce57d2938e00027f4389b6e3ff4c43cc84207de34a438f2ce76779fa7e',
+  waiting: '10bc1cad9ac18d675d78c9e3627f1a6d6793505644b73853ca6e941b8250b37e',
+  runs: 'b3b6909284bcaece1a551418339c31f0b1100fd4699ae93f236e55999c1fac1e',
   'runs-omitted': '3dba7b644f81c74dd400428015b72e7c1c9d3e4f15fb660f8ff63ddfbe36f937',
-  stale: '668e4829b7e692a1eb487d43c3b54c220f3759959c69ed88fcde224999f8504f',
-  'stale-soon': '06bd157e36e1d84fde0ffaa920e3eb433d39b4b0376763f2029dcaf76b04424a',
+  stale: '4c5ae78646040f03fc2b732974f25231d25ff6af091087f057a1f50d01c211f4',
+  'stale-soon': '77ab7500e794d713d353c41578c6ee4051d888e4395d259572c55089609650fb',
 };
+// D0111 で直した：初めに見えるタブが「いま」になって「図と出力」が hidden になり、表示のバーが上のバーへ移った。中身は変えていない。
+// 値は替えず、この 2 つを元に戻した文字（beforeD0111）が、D0102 のあとに測った値と同じことで確かめる。
+const MOVED_BAR =
+  '<div class="display-bar" role="group" aria-label="図の表示"><button type="button" data-motion-stop data-keep="motion-stop" aria-pressed="false">動きを止める</button>' +
+  '<button type="button" data-display-settings data-keep="display-settings">表示の設定</button></div>';
+const beforeD0111 = (panels: string): string =>
+  panels.replaceAll('data-detail-panel="diagram" hidden>', 'data-detail-panel="diagram">').replaceAll('<div class="diagram-bars">', `<div class="diagram-bars">${MOVED_BAR}`);
 // 取り除く印と戻し方は test/d0102Marks.ts（表示のバー・data-motion・玉・光の面を取り除き、動いている段へ入る線を前の点の流れ is-flowing に戻す）
 for (const kind of Object.keys(PANEL_SHA256)) {
   test(`D0025-AC-75（D0102 で直した）: 既存のページ（${kind}）の「図と出力」「使用量」のパネルの HTML は、D0102 の印（表示のバー・data-motion・玉・光の面）を取り除くと、前に測った SHA-256 のまま（今のまま通る。守る）`, async () => {
-    const panels = await existingPagePanels(kind);
+    const now = await existingPagePanels(kind);
+    assert.doesNotMatch(now, /class="display-bar"/, '表示のバーは上のバーへ移した（D0111）');
+    const panels = beforeD0111(now);
     assert.notEqual(panels, withoutD0102Marks(panels), 'D0102 の印が入っている（取り除くと違う文字になる）');
     assert.match(panels, /class="display-bar"/);
     assert.equal(sha256(withoutD0102Marks(panels)), PANEL_SHA256[kind], `${kind}: D0102 の印のほかが変わった`);
   });
   test(`D0025-AC-75（D0102 で直した）: 既存のページ（${kind}）の「図と出力」「使用量」のパネルの HTML の SHA-256 は、D0102 の実装のあとに測った値のまま`, async () => {
-    assert.equal(sha256(await existingPagePanels(kind)), PANEL_SHA256_D0102[kind], `${kind}: パネルの HTML が変わった`);
+    assert.equal(sha256(beforeD0111(await existingPagePanels(kind))), PANEL_SHA256_D0102[kind], `${kind}: パネルの HTML が変わった`);
   });
 }
 

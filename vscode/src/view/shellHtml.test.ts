@@ -25,8 +25,10 @@ function between(text: string, from: string, to: string): string {
   const end = text.indexOf(to, start + from.length);
   return text.slice(start, end < 0 ? undefined : end);
 }
-/** 詳細の上の部分：パンくず・見出し・メタ・知らせ。詳細のタブの手前まで */
-const detailTop = (out: string): string => between(out, 'class="crumbs"', 'data-detail-tab=');
+/** 詳細の上の部分：見出し・メタ・知らせ・道のり（D0111）。詳細のタブの手前まで */
+const detailTop = (out: string): string => between(out, 'class="head"', 'data-detail-tab=');
+/** タブ「いま」（D0111）の中身。確認待ちの知らせ・最終の結果・いま動いている段の文は、ここへ移した */
+const nowOf = (out: string): string => panelsByName(out).now ?? '（いまのパネルが無い）';
 const headOf = (out: string): string => between(out, 'class="head"', 'class="detail-meta"');
 const metaOf = (out: string): string => between(out, 'class="detail-meta"', 'data-detail-tab=');
 // 詳細のタブパネルを data-detail-panel の値で取る補助（panelsByName）は、D0050 で test/panelParts.ts へ移した（関数の中身は変えていない）。
@@ -51,7 +53,7 @@ test('D0019-AC-55: パネルの本体が、上のバー・左の一覧・右の�
 test('D0019-AC-55: run が 0 でも 1 つでも 2 つ以上でも、同じ 3 つの領域になる', async () => {
   for (const rows of [[], [row({ key: 'here|' })], sampleRows()]) {
     const out = await render(runningView(83), listView(rows));
-    for (const marker of ['class="topbar"', 'class="sidebar"', 'class="detail"', 'class="run-list"', 'class="crumbs"', 'data-detail-tab="diagram"']) {
+    for (const marker of ['class="topbar"', 'class="sidebar"', 'class="detail"', 'class="run-list"', 'class="head"', 'data-detail-tab="now"']) {
       assert.ok(out.includes(marker), `${rows.length} 行: ${marker}`);
     }
   }
@@ -86,12 +88,13 @@ test('D0019-AC-55: 選んだ run が一覧に無い（key が合わない）と�
 
 // ---- AC-60：詳細の上の部分 ----
 
-test('D0019-AC-60: パンくずは ブランチ › パイプ名。ブランチ名が無い（git の外）ときは、パイプ名だけで「—」を出さない', async () => {
-  const withBranch = plain(between(await render(runningView(83), WAITING_LIST('wt.feat-x|')), 'class="crumbs"', 'class="head"'));
-  assert.match(withBranch, /feat\/export-csv\s*›\s*spec-qa/);
-  const noBranch = plain(between(await render(runningView(83), listView([row({ key: 'here|', pipe: 'diagrams', branch: null })])), 'class="crumbs"', 'class="head"'));
-  assert.match(noBranch, /diagrams/);
-  assert.doesNotMatch(noBranch, /—|null/);
+// D0111 で直した：パンくずをやめ、メタの 1 行の先頭に パイプ名・ブランチ名 を出す
+test('D0019-AC-60（D0111 で直した）: メタの先頭は パイプ名・ブランチ名。ブランチ名が無い（git の外）ときは、パイプ名だけで「—」を出さない', async () => {
+  const withBranch = plain(metaOf(await render(runningView(83), WAITING_LIST('wt.feat-x|'))));
+  assert.match(withBranch, /spec-qa・feat\/export-csv・経過/);
+  const noBranch = plain(metaOf(await render(runningView(83), listView([row({ key: 'here|', pipe: 'diagrams', branch: null })]))));
+  assert.match(noBranch, /diagrams・経過/);
+  assert.doesNotMatch(noBranch, /null/);
 });
 
 test('D0019-AC-60: 見出しに、セッション名（h1）と状態のバッジが出る。確認待ちのバッジは「確認待ち」の文字と待ち時間（data-elapsed＝基準の秒）', async () => {
@@ -126,14 +129,13 @@ test('D0019-AC-60: 確認待ち以外のバッジは状態の言葉（動いて�
   for (const h of [running, idle, passed, failed, unknown]) assert.doesNotMatch(h, /data-elapsed/);
 });
 
-test('D0019-AC-60: 「成果物を開く」ボタン（data-open-artifacts）が見出しにある。メッセージは送らない（data-artifact を持たない）', async () => {
-  const out = headOf(await render(waitingView(40), WAITING_LIST()));
-  assert.match(out, /<button\b[^>]*data-open-artifacts[^>]*>[\s\S]*?成果物を開く[\s\S]*?<\/button>/);
-  assert.match(out, /type="button"/);
-  assert.doesNotMatch(out, /data-artifact=|data-run=/);
+test('D0019-AC-60（D0111 で直した）: 見出しに「成果物を開く」ボタンは無い（文書は「いま」で読め、一覧は「成果物」のタブで開く）', async () => {
+  const out = await render(waitingView(40), WAITING_LIST());
+  assert.doesNotMatch(out, /data-open-artifacts|成果物を開く/);
+  assert.match(out, /data-detail-tab="artifacts"/);
 });
 
-test('D0019-AC-60: メタに パイプ・セッション ID（全部）・今の段・経過・費用・最後に動いた時刻 が出る', async () => {
+test('D0019-AC-60（D0111 で直した）: メタに パイプ・経過・費用、「くわしい情報」に セッション ID（全部）・最後に動いた時刻 が出る。今の段は道のりが言う', async () => {
   const out = metaOf(await render(waitingView(40), WAITING_LIST('here|')));
   const text = plain(out);
   assert.match(text, /開発フロー/);
@@ -178,37 +180,36 @@ test('D0019-AC-76: 一覧の行が無いとき、見出しは「実行の記録�
 
 // ---- AC-61：知らせ・バナーの文言 ----
 
-test('D0019-AC-61: 確認待ちの run では、黄の知らせ（role="status"）に、確認を待っている段の名前と文書の場所、読んで承認か修正を返す案内が読める', async () => {
+test('D0019-AC-61（D0111 で直した）: 確認待ちの run では、「いま」に、確認を待っている段の名前と文書の場所、読んで承認か修正を返す案内が読める', async () => {
   for (const list of [WAITING_LIST('here|'), listView([])]) {
-    const out = detailTop(await render(waitingView(40), list));
-    const at = out.search(/role="status"/);
-    assert.ok(at >= 0, '知らせがある');
-    const notice = plain(out.slice(at));
-    assert.match(notice, /要件定義の確認を待っている：docs\/pipeline\/01_requirements\.md/);
-    assert.match(notice, /読んで、承認か修正の依頼を返してください/);
+    const now = nowOf(await render(waitingView(40), list));
+    assert.match(now, /role="status"/);
+    const text = plain(now);
+    assert.match(text, /要件定義の文書を確かめてください/);
+    assert.match(text, /docs\/pipeline\/01_requirements\.md/);
+    assert.match(text, /読んで、承認か修正の依頼を返してください/);
   }
 });
 
 test('D0019-AC-61: 確認待ちでない run には、確認待ちの知らせ（role="status"）が出ない', async () => {
   for (const view of [runningView(83), finishedView()]) {
-    assert.doesNotMatch(detailTop(await render(view, listView([]))), /role="status"/);
+    const out = await render(view, listView([]));
+    assert.doesNotMatch(detailTop(out), /role="status"/);
+    assert.doesNotMatch(nowOf(out), /role="status"/);
   }
 });
 
-test('D0019-AC-61: 1回目のバナーの文言が詳細に残る：最終の結果・いま動いている段・次を待っている・記録なし', async () => {
-  const done = detailTop(await render(finishedView(), listView([])));
-  assert.match(done, /<p class="banner-msg is-done">最終の結果：PASSED<\/p>/);
-  const failed = detailTop(await render(viewAt(snapshot({ stateJson: stateJson({ final: 'TEST_FAILED' }) })), listView([])));
-  assert.match(failed, /<p class="banner-msg is-failed">最終の結果：TEST_FAILED<\/p>/);
-  const running = detailTop(await render(runningView(83), listView([])));
-  assert.match(running, /<p class="banner-msg is-running">いま：設計<\/p>/);
-  const idle = detailTop(await render(viewAt(snapshot({ stateJson: stateJson({ runs: [stageRunEntry({ stage: 'requirements', seq: 1 })] }) })), listView([])));
-  assert.match(idle, /次を待っている（人の確認かもしれない）/);
+test('D0019-AC-61（D0111 で直した）: 最終の結果・いま動いている段・次を待っている は「いま」の見出しに、記録なしは詳細の上に出る', async () => {
+  const now = async (view: PipelineView): Promise<string> => plain(nowOf(await render(view, listView([]))));
+  assert.match(await now(finishedView()), /結果：合格/);
+  assert.match(await now(viewAt(snapshot({ stateJson: stateJson({ final: 'TEST_FAILED' }) }))), /結果：不合格/);
+  assert.match(await now(runningView(83)), /設計を進めています/);
+  assert.match(await now(viewAt(snapshot({ stateJson: stateJson({ runs: [stageRunEntry({ stage: 'requirements', seq: 1 })] }) }))), /次を待っている（人の確認かもしれない）/);
   const none = detailTop(await render(buildPipelineView(snapshot()), listView([])));
   assert.match(plain(none), /記録がありません：\/w/);
 });
 
-test('D0019-AC-61: パイプの確認待ちは、段の label で「○○の確認を待っている：文書」。外から来た文字はエスケープする', async () => {
+test('D0019-AC-61（D0111 で直した）: パイプの確認待ちは、段の label で「○○の文書を確かめてください」。外から来た文字はエスケープする', async () => {
   const stages = DIAGRAMS_STAGES.map((s) => (s.name === 'draw' ? { ...s, label: '<b>図</b>' } : s));
   const view = viewAt(
     snapshot({
@@ -220,31 +221,32 @@ test('D0019-AC-61: パイプの確認待ちは、段の label で「○○の確
       }),
     }),
   );
-  const out = detailTop(await render(view, listView([])));
-  assert.match(out, /&lt;b&gt;図&lt;\/b&gt;の確認を待っている/);
+  const page = await render(view, listView([]));
+  const out = nowOf(page);
+  assert.match(out, /&lt;b&gt;図&lt;\/b&gt;の文書を確かめてください/);
   assert.match(out, /docs\/pipeline\/diagrams\/&lt;x&gt;\.md/);
-  assert.doesNotMatch(out, /<b>図<\/b>/);
+  assert.doesNotMatch(page, /<b>図<\/b>/);
 });
 
 // ---- AC-62・AC-63・AC-64：詳細のタブと「図と出力」の枠 ----
 
-test('D0050-AC-28: 詳細のタブ「図と出力」「成果物」「エージェント・スキル」「使用量」が role="tablist" で並び、初めに選ばれているのは「図と出力」だけ（aria-selected）（D0019-AC-62 の「タブ 3 つ」を置き換える）', async () => {
+test('D0050-AC-28（D0111 で「いま」を足した）: 詳細のタブ「いま」「図と出力」「成果物」「エージェント・スキル」「使用量」が role="tablist" で並び、初めに選ばれているのは「いま」だけ（aria-selected）（D0019-AC-62 の「タブ 3 つ」を置き換える）', async () => {
   const out = await render(waitingView(40), WAITING_LIST());
   const tabs = [...out.matchAll(/<button\b[^>]*data-detail-tab="([^"]+)"[^>]*>([\s\S]*?)<\/button>/g)];
-  assert.deepEqual(tabs.map((t) => t[1]), ['diagram', 'artifacts', 'tools', 'usage']);
-  assert.deepEqual(tabs.map((t) => plain(t[2]!)), ['図と出力', '成果物', 'エージェント・スキル', '使用量']);
-  assert.deepEqual(tabs.map((t) => /aria-selected="(true|false)"/.exec(t[0])?.[1]), ['true', 'false', 'false', 'false']);
+  assert.deepEqual(tabs.map((t) => t[1]), ['now', 'diagram', 'artifacts', 'tools', 'usage']);
+  assert.deepEqual(tabs.map((t) => plain(t[2]!)), ['いま', '図と出力', '成果物', 'エージェント・スキル', '使用量']);
+  assert.deepEqual(tabs.map((t) => /aria-selected="(true|false)"/.exec(t[0])?.[1]), ['true', 'false', 'false', 'false', 'false']);
   for (const t of tabs) assert.match(t[0], /role="tab"/);
   assert.equal(count(out, /role="tablist"/g), 2, '状態のタブと詳細のタブの 2 つ');
   assert.ok(out.lastIndexOf('role="tablist"', out.indexOf('data-detail-tab="diagram"')) > out.indexOf('class="detail"'), '詳細のタブは詳細の中の role="tablist"');
 });
 
-test('D0050-AC-28: タブパネルは 4 つ（role="tabpanel"。図と出力・成果物・エージェント・スキル・使用量の順）で、初めに見えるのは「図と出力」だけ（ほかは hidden）（D0019-AC-62 の「タブパネルは 3 つ」を置き換える）', async () => {
+test('D0050-AC-28（D0111 で「いま」を足した）: タブパネルは 5 つ（role="tabpanel"。いま・図と出力・成果物・エージェント・スキル・使用量の順）で、初めに見えるのは「いま」だけ（ほかは hidden）（D0019-AC-62 の「タブパネルは 3 つ」を置き換える）', async () => {
   const out = await render(waitingView(40), WAITING_LIST());
   const tags = [...out.matchAll(/<[a-z]+\b[^>]*role="tabpanel"[^>]*>/g)].map((m) => m[0]);
-  assert.equal(tags.length, 4);
-  assert.deepEqual(tags.map((t) => /\bdata-detail-panel="([^"]*)"/.exec(t)?.[1]), ['diagram', 'artifacts', 'tools', 'usage']);
-  assert.deepEqual(tags.map((t) => /\bhidden\b/.test(t)), [false, true, true, true]);
+  assert.equal(tags.length, 5);
+  assert.deepEqual(tags.map((t) => /\bdata-detail-panel="([^"]*)"/.exec(t)?.[1]), ['now', 'diagram', 'artifacts', 'tools', 'usage']);
+  assert.deepEqual(tags.map((t) => /\bhidden\b/.test(t)), [false, true, true, true, true]);
 });
 
 test('D0019-AC-63: 「図と出力」は 左に図の枠（.pane-diagram：図・注意・理由・時間）、右に出力（上）と時系列（下）', async () => {

@@ -37,16 +37,15 @@ test('D0102-AC-09: 動き（animation・keyframes）は no-preference の中だ�
 test('D0102-AC-09: infinite を持つ規則は玉の規則（.flow .train）ただ 1 つで、no-preference の中にある', () => {
   const infinite = rules.filter((r) => !r.keyframes && /\binfinite\b/.test(r.body));
   assert.equal(infinite.length, 1, infinite.map((r) => r.selector).join(' / '));
-  assert.match(infinite[0]!.selector, /\.flow\s+\.train\b/);
+  assert.match(infinite[0]!.selector, /^\.flow \.train, \.track \.train$/, '図と道のり（D0111）の玉は同じ規則');
   assert.match(infinite[0]!.media ?? '', NO_PREF);
 });
 
-test('D0102-AC-09: 一覧の確認待ちの行は止まった黄の枠で、animation を持たず、動かない box-shadow を持つ', () => {
+test('D0102-AC-09（D0111 で黄の枠と影をやめた）: 一覧の確認待ちの行は animation を持たない', () => {
   assert.doesNotMatch(css, /run-attention/);
-  const waiting = rules.filter((r) => has(r, /\.run-row\.is-waiting\s*$/));
+  const waiting = rules.filter((r) => has(r, /\.run-row\.is-waiting\b/));
   assert.ok(waiting.length > 0, '.run-row.is-waiting の規則がある');
   assert.ok(waiting.every((r) => !/animation/.test(r.body)), '確認待ちの行に animation が無い');
-  assert.ok(waiting.some((r) => /box-shadow\s*:/.test(r.body)), '動かない box-shadow がある');
 });
 
 test('D0102-AC-13: 光の面は外の CSS では display: none で、no-preference の中の .flow:not(.is-still) .glow だけが見せる', () => {
@@ -122,7 +121,7 @@ test('D0102-AC-10: train・fill の図に「動きを止める」のボタン（
 test('D0102-AC-12: 表示のバーは role="group" で、「表示の設定」のボタンはどの設定でも出る（none でも）', () => {
   for (const d of COMBOS) {
     const body = bodyWith(view, listView([row()]), null, d);
-    assert.match(body, /<div class="display-bar" role="group" aria-label="図の表示">/, label(d));
+    assert.match(body, /<div class="display-bar" role="group" aria-label="表示">/, label(d));
     assert.match(body, /<button type="button" data-display-settings data-keep="display-settings">表示の設定<\/button>/, label(d));
   }
 });

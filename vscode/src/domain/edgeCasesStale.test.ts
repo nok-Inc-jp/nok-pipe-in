@@ -136,7 +136,8 @@ for (const kind of OLD_SHAPE_KINDS) {
 
   test(`D0021-AC-35（D0102 で直した）: ${label}記録では、玉は ${arrow ? '出て（line.train）印の属性が付く' : '元から出ず（玉が無い）、属性も付かない（対照：節には印が出る）'}`, () => {
     const body = build(oldShapeSnapshot(kind)).body;
-    assert.equal(flowingArrows(body).length, arrow ? 1 : 0, '玉（line.train）の数は、今までの流れる矢印と同じ');
+    // D0111 で直した：玉は図と道のりに 1 つずつ（出る条件は同じ。見えているほうだけが動く）
+    assert.equal(flowingArrows(body).length, arrow ? 2 : 0, '玉（line.train）の数は、今までの流れる矢印と同じ条件');
     const marks = markedSurfaces(body, QUIET_OVER_SEC, STALE_AFTER_SEC);
     assert.equal(marks['節'], true, '対照：節には印が出ている');
     assert.equal(marks['玉'], arrow);

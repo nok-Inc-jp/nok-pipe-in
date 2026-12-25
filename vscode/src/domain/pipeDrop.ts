@@ -1,5 +1,5 @@
 // プラグを離した点から、差す先のブロックを決める。純粋な関数だけ。
-// コンセント（タップ）を先に見て、次にブロックの四角を見る。コンセントはブロックの左の外にあるので、
+// コンセント（タップ）を先に見て、次にブロックの四角を見る。コンセントはブロックの上の外にあるので、
 // その上で離しても差さるようにする（前は、離した点の下のブロックだけを見ていた）。
 import { END, frameOf } from './pipeModel.ts';
 import type { PipeModel, Point } from './pipeModel.ts';
@@ -17,7 +17,7 @@ function sockets(m: PipeModel, wires: readonly Wire[]): Socket[] {
     const len = Math.hypot(tip.x - before.x, tip.y - before.y) || 1;
     out.push({ id: w.to, x: tip.x, y: tip.y, dx: (tip.x - before.x) / len, dy: (tip.y - before.y) / len });
   }
-  for (const e of emptySockets(m, wires)) out.push({ ...e, dx: 1, dy: 0 });
+  for (const e of emptySockets(m, wires)) out.push({ ...e, dx: 0, dy: 1 });
   return out;
 }
 
@@ -36,13 +36,13 @@ export function dropTarget(m: PipeModel, wires: readonly Wire[], p: Point, tol: 
     const q = local(s, p);
     if (within(q.x, B.x, B.x + B.w, tol) && within(q.y, B.y, B.y + B.h, tol)) return s.id;
   }
-  // 2. 横向きに並んだコンセント（タップ）の、あいだのすき間も同じブロック
+  // 2. 横に並んだコンセント（タップ）の、あいだのすき間も同じブロック
   const taps = new Map<string, Socket[]>();
-  for (const s of all) if (Math.abs(s.dy) < 1e-9 && s.dx > 0) taps.set(s.id, [...(taps.get(s.id) ?? []), s]);
+  for (const s of all) if (Math.abs(s.dx) < 1e-9 && s.dy > 0) taps.set(s.id, [...(taps.get(s.id) ?? []), s]);
   for (const [id, list] of taps) {
-    const x = list[0]!.x, ys = list.map((s) => s.y);
-    if (list.some((s) => s.x !== x)) continue;
-    if (within(p.x - x, B.x, B.x + B.w, tol) && within(p.y, Math.min(...ys) + B.y, Math.max(...ys) + B.y + B.h, tol)) return id;
+    const y = list[0]!.y, xs = list.map((s) => s.x);
+    if (list.some((s) => s.y !== y)) continue;
+    if (within(p.y - y, B.x, B.x + B.w, tol) && within(p.x, Math.min(...xs) + B.y, Math.max(...xs) + B.y + B.h, tol)) return id;
   }
   // 3. ブロックの四角（段が先。枠の中の段もその段。次に枠、始まり・終わり）
   const inRect = (id: string): boolean => {

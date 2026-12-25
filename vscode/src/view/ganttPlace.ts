@@ -1,6 +1,6 @@
-// 時系列の確認待ちの言葉を、どこに置くかを決める（D0090）。純粋な関数。vscode は import しない。
-// 帯の右端が 85% を超えると言葉は帯の左に置く（右に出ると枠の外へ出るため）。ただし待ちの帯が狭く、
-// その左にある実行の帯が言葉の範囲にかかるときは、言葉が実行の帯の上に乗って読めないので、帯の下の行に出す。
+// 時系列の確認待ちの言葉を、どこに置くかを決める（D0090・D0108）。純粋な関数。vscode は import しない。
+// 帯の右端が 85% を超えると言葉は帯の左に置く（右に出ると枠の外へ出るため）。ただし、その左にある
+// 実行の帯が言葉の範囲にかかるときは、言葉が実行の帯の上に乗って読めないので、帯の下の行に出す。
 
 export type WaitSide = 'right' | 'left' | 'below';
 
@@ -22,17 +22,15 @@ export interface PlaceInput {
 
 /** 帯の右端がこの割合（%）を超えたら、言葉は帯の左に置く。 */
 export const SIDE_LIMIT = 85;
-/** 待ちの帯の幅がこの割合（%）未満なら「狭い待ち」。 */
-export const WAIT_NARROW = 5;
-/** 「確認待ち m:ss」の言葉の長さの目安（トラックに対する %）。 */
-export const WAIT_TEXT_SHORT = 18;
-/** 「確認待ち m:ss ● 待っている」の言葉の長さの目安（同）。 */
-export const WAIT_TEXT_LONG = 32;
+/** 「確認待ち m:ss」の言葉の長さの目安（トラックに対する %）。幅 500px のパネルで測った長さ（26.9%）が入る。 */
+export const WAIT_TEXT_SHORT = 27;
+/** 「確認待ち m:ss ● 待っている」の言葉の長さの目安（同。52.3% が入る）。 */
+export const WAIT_TEXT_LONG = 55;
 
 export function placeWaitText(input: PlaceInput): WaitSide {
   const { wait, run, long } = input;
   if (wait.end <= SIDE_LIMIT) return 'right';
-  if (wait.width >= WAIT_NARROW || run === null) return 'left';
+  if (run === null) return 'left';
   const reach = wait.left - (long ? WAIT_TEXT_LONG : WAIT_TEXT_SHORT);
   return run.left < wait.left && run.end > reach ? 'below' : 'left';
 }

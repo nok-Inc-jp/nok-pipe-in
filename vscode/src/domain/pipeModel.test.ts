@@ -169,20 +169,20 @@ test('AC-23: ブロックの位置と形は layout.json に残し、読み込み
   byName(m, 'survey').kind = 'research';
   const files = pipeFiles(m);
   const layout = JSON.parse(files['layout.json']!);
-  assert.equal(layout.stages.triage.x, 333);
+  assert.equal(layout.down.stages.triage.x, 333);
   const again = pipeFromFiles('design-review', files['pipe.toml']!, files, files['layout.json']!);
   assert.equal(byName(again, 'triage').x, 333);
   assert.equal(byName(again, 'survey').kind, 'research');
 });
 
-test('AC-24: layout.json がなければ、並びの順に左から右へ並べる（枠の段は縦に積む）', () => {
+test('AC-24: layout.json がなければ、並びの順に上から下へ並べる（枠の段は横に並べる）', () => {
   const m = autoLayout(load());
-  const x = (n: string) => byName(m, n).x;
-  assert.ok(x('triage') < x('survey') && x('survey') < x('flow') && x('flow') < x('verify'));
-  assert.equal(x('flow'), x('sequence'));
-  assert.notEqual(byName(m, 'flow').y, byName(m, 'sequence').y);
+  const y = (n: string) => byName(m, n).y;
+  assert.ok(y('triage') < y('survey') && y('survey') < y('flow') && y('flow') < y('verify'));
+  assert.equal(y('flow'), y('sequence'));
+  assert.ok(byName(m, 'flow').x < byName(m, 'sequence').x);
   assert.equal(frameOf(m, byName(m, 'flow')), m.frames[0]);
-  assert.ok(m.end.x > x('verify'));
+  assert.ok(m.end.y > y('verify'));
 });
 
 test('AC-25: 検査は pipe-in-gen check と同じ決まり（主なもの）と、作業台で起きやすい誤り', () => {
@@ -288,12 +288,14 @@ test('D0005-AC-17: 自分をやり直す・前の段へ戻す・判定オフの�
   ]);
 });
 
-test('D0007-AC-37: 保存の形は変わらない（layout.json はブロックの位置と形だけで、ケーブルの形やひもの状態を書かない）', () => {
+test('D0007-AC-37: 保存の形（layout.json はブロックの位置と種類だけで、ケーブルの形やひもの状態を書かない）', () => {
   const files = pipeFiles(load());
   assert.deepEqual(Object.keys(files).filter((f) => !f.startsWith('prompts/')).sort(), ['layout.json', 'pipe.toml']);
   const layout = JSON.parse(files['layout.json']!);
-  assert.deepEqual(Object.keys(layout).sort(), ['end', 'frames', 'stages', 'start']);
-  for (const v of Object.values(layout.stages as Record<string, object>)) assert.deepEqual(Object.keys(v).sort(), ['kind', 'x', 'y']);
+  assert.deepEqual(Object.keys(layout).sort(), ['down', 'stages']);
+  assert.deepEqual(Object.keys(layout.down).sort(), ['end', 'frames', 'stages', 'start']);
+  for (const v of Object.values(layout.stages as Record<string, object>)) assert.deepEqual(Object.keys(v), ['kind']);
+  for (const v of Object.values(layout.down.stages as Record<string, object>)) assert.deepEqual(Object.keys(v).sort(), ['x', 'y']);
   assert.doesNotMatch(files['pipe.toml']!, /cable|rope|wire/i);
 });
 

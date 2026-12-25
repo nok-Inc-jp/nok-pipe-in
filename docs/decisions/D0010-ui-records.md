@@ -103,7 +103,7 @@
 
 ### 共通：メッセージの種類（FR-07）
 
-- 実行パネル 拡張→パネル：`render`・`replyRefused`（D0079 で足した）
+- 実行パネル 拡張→パネル：`render`・`replyRefused`（D0079 で足した）・`openRun`（D0111 で足した）
 - 実行パネル パネル→拡張：`ready`・`openArtifact`・`selectRun`・`reply`（D0079 で足した）・`openDisplaySettings`（D0102 で足した）
 - 作業台 拡張→パネル：`load`・`saved`・`failed`・`versions`・`version`・`estimateContext`（D0066 で足した）・`runContext`（D0078 で足した）
 - 作業台 パネル→拡張：`ready`・`save`・`state`・`openPrompt`・`loadVersion`・`externalChoice`・`run`（D0078 で足した）
