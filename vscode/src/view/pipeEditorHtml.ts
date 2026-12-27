@@ -46,7 +46,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .top h1 { margin: 0; font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
 .top h1 .mark { width: 18px; height: 18px; border-radius: 50%; border: 4px solid var(--next); }
-.top .path { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.top .path { min-width: 0; overflow-wrap: anywhere; font-family: var(--mono); font-size: 12px; color: var(--muted); }
 .spacer { flex: 1; }
 .btn { border: 1px solid var(--vscode-button-border, var(--rule)); background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground);
   border-radius: 2px; padding: 3px 10px; cursor: pointer; white-space: nowrap; }
@@ -245,7 +245,7 @@ details.box > summary { cursor: pointer; font-size: 12px; color: var(--muted); f
 .card { border: 1px solid var(--rule); border-radius: 5px; padding: 6px 8px; display: grid; gap: 6px; }
 .card .row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; align-items: end; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.note { margin: 0; font-size: 12px; color: var(--muted); }
+.note { margin: 0; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 /* 判定の箱：いちばん上のスイッチで入り切りし、オンのときだけ下の欄を出す */
 .check-box > .pill.toggle { justify-self: start; }
 .check-box .row2 { grid-template-columns: minmax(0, 1fr) minmax(0, 7em); }

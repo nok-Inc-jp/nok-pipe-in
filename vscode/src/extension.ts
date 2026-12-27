@@ -27,7 +27,7 @@ import type { OsKind } from './domain/runCommand.ts';
 import type { RunContext } from './domain/runDecision.ts';
 import { isRegularFile } from './infra/fsFileProbe.ts';
 import { notifyEnabled, planWaitingNotice } from './app/notifyWaiting.ts';
-import { choosePipesDirs, folderFor, isPipeName, listPipeRefs, loadPipe, promptRelFor, savePipe, saveTarget } from './app/pipeEditor.ts';
+import { choosePipesDirs, folderFor, isPipeName, listPipeRefs, loadPipe, promptRelFor, savePipe, savePlace, saveTarget } from './app/pipeEditor.ts';
 import type { PipeRef, PipeStore } from './app/pipeEditor.ts';
 import { exampleNameProblem, startFromExample } from './app/exampleFlow.ts';
 import { listVersions, readVersion, recordVersion } from './app/pipeVersions.ts';
@@ -733,6 +733,8 @@ function openEditor(dirs: string[], opened: PipeRef | null, saved: PipeModel, sa
   // 保存先は拡張の側で持つ（開いたパイプのフォルダ。新しいパイプは最初の保存で決まる）。パネルから来た値では決めない
   let ref: PipeRef | null = opened;
   const folderNow = (): string => ref?.folder ?? folderFor(name);
+  /** 画面に出す保存先（D0112）。新しいパイプは、最初の保存で書く最初の置き場所 */
+  const placeNow = (): string => savePlace(ref?.dir ?? dirs[0]!, folderNow(), vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? null);
   const versions = versionStore();
   const outDir = vscode.Uri.joinPath(extensionUri!, 'out');
   const panel = vscode.window.createWebviewPanel(VIEW_IDS.pipeEditor, editorTitle(name, draft !== undefined), vscode.ViewColumn.Active, {
@@ -796,7 +798,7 @@ function openEditor(dirs: string[], opened: PipeRef | null, saved: PipeModel, sa
     const msg = parseEditorMessage(value);
     if (!msg) return;
     if (msg.type === 'ready') {
-      post({ type: 'load', model: draft ?? saved, folder: folderNow(), savedNames, ...(draft ? { dirty: true } : {}) });
+      post({ type: 'load', model: draft ?? saved, place: placeNow(), savedNames, ...(draft ? { dirty: true } : {}) });
       // 費用の目安に使う今日と前の実績（既に読んだ一覧の写しから選ぶだけ。開いたときの一度だけ。D0066）
       post({ type: 'estimateContext', ...estimateContext(lastList, name, Date.now()) });
       // 実行中の記録が残っていれば（作業台を開き直したとき）、最初の知らせに running が入る

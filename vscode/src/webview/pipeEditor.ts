@@ -88,7 +88,7 @@ const st: {
   /** 間に挟む先として目立たせているケーブル（wireKey） */
   dropWire: string | null;
   /** 保存先のフォルダ名（拡張が知らせてくる。見せるだけ） */
-  folder: string;
+  place: string;
   /** 費用の目安に使う今日（来る前は null＝古さを見ない）と、前の実績（ドル。無ければ null）。拡張が開いたときに一度だけ知らせてくる（D0066） */
   estimate: { today: string | null; actualUsd: number | null };
   /** 「費用の目安」の節を開いているか（欄の作り直しをまたいで覚える） */
@@ -97,7 +97,7 @@ const st: {
   run: { ctx: RunContext | null };
 } = {
   m: null, sel: { type: 'pipe' }, view: { x: 30, y: 30, z: 0.8 }, tab: 'block', dirty: false, viewMoved: false, lifted: null, snapped: null,
-  picked: [], clip: null, pasted: 0, savedNames: [], versions: [], dropWire: null, folder: '', estimate: { today: null, actualUsd: null }, costOpen: false, run: { ctx: null },
+  picked: [], clip: null, pasted: 0, savedNames: [], versions: [], dropWire: null, place: '', estimate: { today: null, actualUsd: null }, costOpen: false, run: { ctx: null },
 };
 const $ = (id: string): HTMLElement => document.getElementById(id) as HTMLElement;
 const esc = (t: unknown): string => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -611,7 +611,7 @@ function renderPane(): void {
     pane.innerHTML = historyPane();
   } else {
     const files = pipeFiles(m);
-    pane.innerHTML = `<p class="note">保存すると pipes/${esc(st.folder)}/ に、次のファイルを書きます（README.md は無いときだけ作ります）。</p>
+    pane.innerHTML = `<p class="note">保存すると ${esc(st.place)} に、次のファイルを書きます（README.md は無いときだけ作ります）。</p>
       ${Object.entries(files).map(([rel, text]) => `<div class="file"><h3>${esc(rel)}</h3><pre>${esc(text)}</pre></div>`).join('')}`;
   }
   pane.dataset.sel = selKey();
@@ -1495,7 +1495,7 @@ const when = (t: number): string => new Date(t).toLocaleString('ja-JP', { year: 
 window.addEventListener('message', (ev: MessageEvent) => {
   const msg = ev.data as {
     type?: string; model?: PipeModel; written?: string[]; errors?: string[]; message?: string;
-    savedNames?: string[]; dirty?: boolean; list?: VersionEntry[]; id?: string; folder?: string;
+    savedNames?: string[]; dirty?: boolean; list?: VersionEntry[]; id?: string; place?: string;
     cause?: 'auto' | 'chosen'; versions?: VersionEntry[] | null; diff?: DiffItem[]; reason?: string;
     today?: string; actualUsd?: number | null;
   };
@@ -1510,14 +1510,14 @@ window.addEventListener('message', (ev: MessageEvent) => {
   }
   if (msg.type === 'load' && msg.model) {
     st.m = msg.model;
-    st.folder = typeof msg.folder === 'string' ? msg.folder : '';
+    st.place = typeof msg.place === 'string' ? msg.place : '';
     selectOne({ type: 'pipe' });
     st.viewMoved = false;
     st.savedNames = msg.savedNames ?? [];
     hist = createHistory(snapNow(), msg.dirty ? '保存していない下書きを開いた' : '開いたとき');
     // 下書きを開き直したときは、保存したときの形が分からないので、保存するまで印を付けたままにする
     savedSnap = msg.dirty ? '' : snapNow();
-    $('pipe-path').textContent = `pipes/${st.folder}/`;
+    $('pipe-path').textContent = st.place;
     syncDirty();
     render();
     requestAnimationFrame(show);
