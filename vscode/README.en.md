@@ -74,7 +74,7 @@ While a `pipe-in` run in a terminal (one you typed, or one started by the workbe
 - How it works: pressing a button creates one new reply file, `reply.json`, in the run's folder (directly under the work_dir, or the pipe's folder one level below). `src/infra/fsReplies.ts` limits the place and the file name. Only pipe-in itself reads it and acts; the extension does not run stages. The only values that come from the panel are the action and the text of what to fix. The stage and the identifier come from the record, re-read just before writing, and the file is written only when they are the same as the confirmation you were looking at.
 - pipe-in writes the mark `reply_wait` to `state.json` only while it waits. A run with the mark counts as "waiting" in the run list, the status bar counts, and the notification. If pipe-in is killed, the mark stays until the next run or resume starts (until then the run stays "waiting").
 - The action words are `approve`, `revise`, and `quit`. They are not the `approved` of `pipe-in record review`.
-- Checks on a real VSCode and terminal have not been done yet (what was checked: the tests, the screen on the preview pages, and a full pass of pipe-in itself in a Linux terminal).
+- On the browser version of VSCode, a run was taken to the end with only the panel buttons, requesting a revision and approving along the way (D0111). VSCode on a local computer (Windows, macOS) has not been checked yet.
 
 The safeguards are described in [the safety document](../docs/guide/safety.md#vscode-の拡張から返事を置くときの守り) and in the decision record `docs/decisions/D0079-reply-from-panel.md`.
 
@@ -214,7 +214,7 @@ A foldable section "流す" (Run) at the bottom of the right column lets you run
 - When it cannot run, the button is disabled and one reason is shown. Environment problems come first: an untrusted workspace, no workspace folder, no executable found (it points to `pipe-in.command`), already running, never saved, unsaved changes, validation errors in the saved form, then the request memo (empty, too long, NUL, broken characters). Whether it may run is decided from the saved form.
 - Pressing it starts `pipe-in` in a task terminal (no shell; the executable is an absolute path and the arguments are an array), selects that pipe's run, and opens the run panel. Answer a stage's confirmation in the terminal, or with the buttons in the panel (see "Answering a wait with the panel buttons" above).
 - The record of running pipes lives in the extension (memory only). The same pipe cannot be started twice until it ends. Closing and reopening the workbench still shows "running". Closing the terminal or finishing lets you run again. Reloading the VSCode window clears the record.
-- Checks on a real VSCode (typing a stage's confirmation in the terminal and answering with the panel buttons, running again after closing the terminal, and how the request memo is passed on Windows) have not been done yet (D0078).
+- Checks on a real VSCode (typing a stage's confirmation in the terminal, running again after closing the terminal, and how the request memo is passed on Windows) have not been done yet (D0078).
 - The development flow (the flow without `--pipe`) cannot be run from the workbench. Run it in a terminal or in a Claude Code conversation.
 - The request memo is only passed to the body as an argument. The extension writes it nowhere and does not put it in the saved versions (it disappears when the workbench is closed).
 
