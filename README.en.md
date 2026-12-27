@@ -18,6 +18,8 @@ This is the English entry page. The detailed guides under `docs/guide/` are writ
 
 <sub>The panel of the VSCode extension. A sample record (the numbers are samples) shown on the extension's real screen.</sub>
 
+**[Open the interactive demo](https://pipe-in-demo.vercel.app)** (in Japanese): before you install anything, step through a sample request from the memo to verification and try the extension's screens in your browser. Claude does not run, so there is no usage cost.
+
 - It stops at each stage boundary, and a person chooses approve / request changes / abort. → [Usage](docs/guide/usage.md) (Japanese)
 - It has the tests written first and checks that they fail, and if verification fails it sends the work back to implementation (up to 3 times by default). → [How the development flow runs](docs/guide/usage.md#開発フローの流れ) (Japanese)
 - It sets what each stage may write, and blocks writes outside that range and dangerous operations. → [How safety works](docs/guide/safety.md) (Japanese)
