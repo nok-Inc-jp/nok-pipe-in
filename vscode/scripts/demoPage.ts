@@ -246,7 +246,7 @@ export function renderDemoPage(demo: Demo, logos: { light: string; dark: string 
 </section>
 <section class="wrap screens" aria-labelledby="screens-title">
 <h2 id="screens-title">VSCode の拡張で見る</h2>
-<p>流している実行は、VSCode の中で見られます。下は、拡張の本物の画面に見本の記録を入れたものです。「保存」や「成果物を開く」のように VSCode の機能を使うボタンは、ここでは動きません。</p>
+<p>流している実行は、VSCode の中で見られます。下は、拡張の本物の画面に見本の記録を入れたものです。「保存」や「エディタで開く」のように VSCode の機能を使うボタンは、ここでは動きません。</p>
 <div class="tabs" role="tablist" aria-label="画面の種類">${SCREENS.map((s, i) => `<button type="button" role="tab" id="tab-${s.key}" aria-controls="screen" aria-selected="${i === 0}"${i === 0 ? '' : ' tabindex="-1"'} data-light="screens/${s.light}.html" data-dark="screens/${s.dark}.html" data-note="${s.note}">${s.label}</button>`).join('')}</div>
 <div class="screen" role="tabpanel" id="screen" aria-labelledby="tab-${first.key}"><div class="cap"><p id="screen-note">${first.note}</p><a class="ext" id="screen-open" href="screens/${first.light}.html" target="_blank" rel="noopener">広く開く${ICON.out}</a></div>
 <iframe id="screen-frame" title="拡張の画面：${first.label}" loading="lazy"></iframe></div>

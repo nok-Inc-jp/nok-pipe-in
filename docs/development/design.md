@@ -98,7 +98,7 @@
 | やりたいこと | 場所 |
 | --- | --- |
 | このリポジトリを開発する Claude Code のスキル | `.claude/skills/pipe-in/`（必ず守る決まりは `SKILL.md` の冒頭に置き、長い手順は補助ファイルに分けた：記録のコマンド `.claude/skills/pipe-in/record.md`・`--artifact` の手順 `.claude/skills/pipe-in/artifact.md`・画面の確認の手順 `.claude/skills/pipe-in/screen-check.md`・無人の実行の手順 `.claude/skills/pipe-in/unattended.md`・Figma の仕様書の手順 `.claude/skills/pipe-in/figma.md`）・`.claude/skills/pipe-help/`・矛盾監査 `.claude/skills/pipe-audit/`・助言 `.claude/skills/pipe-advise/`・審査 `.claude/skills/pipe-judge/`・文書をそろえる `.claude/skills/pipe-docs/`・計画ボード `.claude/skills/pipe-plan/`（ページのひな形 `board.html`）・壁打ち `.claude/skills/pipe-talk/`（要約は手元だけの `docs/talk/<日時>-<名前>.md`。`.gitignore` 済み） |
-| 画面の見本を触って比べて決めるスキル `/pipe-design` | `.claude/skills/pipe-design/`（`SKILL.md`・見本の作り方 `mock.md`・★ の保存先と読み方 `favs.md`。見本は対象のリポジトリの `docs/design/`、要約は手元だけの `docs/talk/<日時>-<名前>.md`。D0093） |
+| 画面の見本を触って比べて決めるスキル `/pipe-design` | `.claude/skills/pipe-design/`（`SKILL.md`・見本の作り方 `mock.md`・★ の保存先と読み方 `favs.md`。見本は対象のリポジトリの `docs/design/`（pipe-in では `docs/design/mocks/`）、要約は手元だけの `docs/talk/<日時>-<名前>.md`。D0093） |
 | /pipe-in の段を受け持つサブエージェントと、その書ける場所を絞るフック | `.claude/agents/`（`pipe-in-*`。監査と助言の `pipe-in-auditor`・`pipe-in-advisor` は読むだけで、助言は公式の文書を Web（WebFetch・WebSearch）で読める。助言の報告を採点する審査の `pipe-in-judge` も読むだけで、公式の文書を WebFetch だけで読める。文書係の `pipe-in-documenter` は文書だけを書ける）・`.claude/hooks/pipe_in_guard.py`（標準ライブラリだけ。表に無い `pipe-in-*` と、文字列でない `agent_type` は読むだけにする。判断の途中で例外が出ても止める） |
 | `/pipe-design` の良さの条件の調べ係 | `.claude/agents/pipe-in-ux-researcher.md`（読むだけ・書けない・Bash なし・軽いモデル。Web は UX の出典の場所 `UX_HOSTS` だけで、フック `.claude/hooks/pipe_in_guard.py` が絞る。D0093） |
 | プラグインの作り（スキル・エージェント・フック・eval のケース）を流さずに検べる道具（nok のプラグインの検査の道具の写し。中身は変えず、直すときは元を直して写し直す。`tests/test_proofs.py` が `pytest` から流す。D0103・D0104） | `tools/harness_lint.py`・`tools/kanna_prove.py`・`tools/kanna_sync.py`・`tools/kanna-tools.lock.json`（写しの控え。CI が `kanna_sync.py check` で突き合わせる。D0104）。`kanna_prove.py guard plugin` は `plugin/hooks/guard-spec.json` を読み、`pipe-in-gen guard-hook` を本当に流す（`tests/test_proofs.py` が見る） |
@@ -182,7 +182,7 @@ pipe_in.usage
 | `vscode/src/domain/stageLog.ts` | ドメイン | 段のログ：出力の道具の行と、頼んだときだけ返す呼び出しの記録 `calls` を、同じ部品の判定から作る。`Agent`・`Task`・`Skill` の見分けと入力の鍵 `subagent_type`・`skill` の読みはここに閉じる |
 | `vscode/src/domain/artifacts.ts` | ドメイン | 成果物：作った段・読んだ範囲と切れた印・更新時刻の文字・押していないときの既定の選び `defaultArtifactName` を決める |
 | `vscode/src/domain/pipelineView.ts` | ドメイン | 図の状態（「今」は `ViewClock` を引数で受ける） |
-| `vscode/src/domain/replyWait.ts` | ドメイン | 返事を受け付けている確認待ちの判断 `canReply`、帯に出す `ReplyView`、送ってから 30 秒の判断 `isReplyStalled`、読み直しを続けるかの `isLive`（D0079） |
+| `vscode/src/domain/replyWait.ts` | ドメイン | 返事を受け付けている確認待ちの判断 `canReply`、タブ「いま」に出す `ReplyView`、送ってから 30 秒の判断 `isReplyStalled`、読み直しを続けるかの `isLive`（D0079） |
 | `vscode/src/domain/timestamp.ts` | ドメイン | 時刻の読み方と書き方：記録の時刻を読むことと、手元の時刻の `MM/DD HH:mm` に書くこと |
 | `vscode/src/domain/pipeModel.ts` | ドメイン | パイプのモデル |
 | `vscode/src/domain/pipeOrder.ts` | ドメイン | 段の順番（番号・`pipe.toml` の並び）を、つなぎと今までの順番から決める `settleOrder`（D0109） |

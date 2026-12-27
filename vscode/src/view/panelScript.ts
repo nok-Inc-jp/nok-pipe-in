@@ -1,6 +1,6 @@
 // パネルの中で動く小さなスクリプト（文字列）。panelHtml.ts が <script nonce> に入れる。外部の読み込みはしない。
-// render を受けたら本体を差し替え、ボタンで openArtifact・selectRun、読み込み後に ready を送る。確認待ちの帯のボタンでは reply（D0079）を、「表示の設定」のボタンでは openDisplaySettings（D0102）を送る。拡張へ送るメッセージはこの 5 種類だけ。
-// D0079：確認待ちの帯の返事（承認・修正を依頼・中止）。状態（choose・revise・confirm・sent）と入力中の文字は変数だけで持ち、識別子（data-reply-id）が同じ描き直しなら保つ。
+// render を受けたら本体を差し替え、ボタンで openArtifact・selectRun、読み込み後に ready を送る。タブ「いま」の確認待ちのボタンでは reply（D0079）を、「表示の設定」のボタンでは openDisplaySettings（D0102）を送る。拡張へ送るメッセージはこの 5 種類だけ。
+// D0079：確認待ちの返事（承認・修正を依頼・中止）。状態（choose・revise・confirm・sent）と入力中の文字は変数だけで持ち、識別子（data-reply-id）が同じ描き直しなら保つ。
 // 日本語入力の変換中の描き直しは、返事の入力欄（data-keep="reply-feedback"）でも取っておき、終わったあとに 1 回だけ適用する。拡張が書けなかったとき（replyRefused）は押す前の状態に戻す。
 // 理由を持つ節（data-reasons）を押す・Enter・Space で、その節の理由の欄を開け閉めする。選びはこの中だけで持ち、拡張へは送らない。
 // 枠の中の段の節（data-logpick。D0063）を押す・Enter・Space で、右の出力の欄をその段のログ（data-log-for）に替える。もう一度押す・ほかの節を押すと既定の欄に戻る。
@@ -89,7 +89,7 @@ export const PANEL_SCRIPT = `
   const ZOOM_MAX = 200;
   const ZOOM_STEP = 10;
   let zoom = 100;
-  // 確認待ちの帯の返事の状態（D0079。パネルの中だけで持ち、保存しない）：choose（最初の 3 つのボタン）・revise（修正の入力）・confirm（中止の確かめ）・sent（送った）
+  // 確認待ちの返事の状態（D0079。パネルの中だけで持ち、保存しない）：choose（最初の 3 つのボタン）・revise（修正の入力）・confirm（中止の確かめ）・sent（送った）
   const REPLY_MAX = 1000;
   const REPLY_BAD = /(?![\\n\\t])[\\p{Cc}\\p{Cf}\\p{Cs}\\p{Zl}\\p{Zp}]/u;
   let replyMode = 'choose';
@@ -338,7 +338,7 @@ export const PANEL_SCRIPT = `
     vscode.postMessage({ type: 'selectRun', id: key });
   }
 
-  // ---- 確認待ちの帯の返事（承認・修正を依頼・中止） ----
+  // ---- 確認待ちの返事（承認・修正を依頼・中止） ----
   // 識別子（data-reply-id）が同じ描き直しなら、押した状態と入力中の文字を保つ。識別子が替わる・帯が無くなると最初に戻す。
   // 送ったあと、サーバーが返事のファイルを見た（data-reply-sent=1）のに消えた（0）描き直しは、本体が断った印として最初に戻す。
   function replyValid() {
