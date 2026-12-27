@@ -10,7 +10,7 @@
 // 保存を押したときだけ、開いたパイプのフォルダ（新しいパイプは pipe-in-<名前>/）に書く。作業台は work_dir には書かない。
 // 保存した版と、閉じたときの下書きは、拡張の保存場所（storageUri の pipe-versions/）にだけ書く。
 // 作業台の「流す」（D0078）は、判断を app/runFlow.ts・domain/runDecision.ts に任せ、ここは値を集めて、決まった形の pipe-in を Tasks API で起こすだけ。
-// 実行パネルの返事（D0079）は、work_dir に書くただ 1 つの例外：確認待ちの帯のボタンで、実行のフォルダに返事のファイル reply.json を 1 つ新しく作る（handleReply。判断は app/replyFlow.ts、書く口は infra/fsReplies.ts）。
+// 実行パネルの返事（D0079）は、work_dir に書くただ 1 つの例外：タブ「いま」の確認待ちのボタンで、実行のフォルダに返事のファイル reply.json を 1 つ新しく作る（handleReply。判断は app/replyFlow.ts、書く口は infra/fsReplies.ts）。
 // 名前（コマンド ID・設定の節・パネルの型）は app/names.ts の表から読む。前の版の設定・コマンド ID もそこで読み替える。
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';

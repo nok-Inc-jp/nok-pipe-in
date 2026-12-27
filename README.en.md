@@ -81,7 +81,7 @@ If you run it from a Claude Code conversation with `/pipe-in --artifact <require
   <img src="docs/assets/vscode-usage-light.gif" alt="A usage video. With the run panel open in VSCode, pipe-in is given a requirements memo in the terminal below. At the requirements confirmation the person reads the document in the panel, requests changes with the panel's buttons and then approves, and approves design and tests first as well; then implementation and verification follow (one send-back after a failure), and the run ends on a pass. Meanwhile the panel's stage track, time bars, run list, and the status bar change with the progress" width="900">
 </picture>
 
-<sub>Usage video (about 40 seconds): the run panel is left open, the development flow runs in the terminal, and the confirmation screens are answered along the way. It runs with a fake that returns sample replies in place of the SDK (the numbers are samples).</sub>
+<sub>Usage video (about 50 seconds): the run panel is left open, the development flow runs in the terminal, and the confirmation screens are answered along the way. It runs with a fake that returns sample replies in place of the SDK (the numbers are samples).</sub>
 
 "pipe-in: パイプ作業台を開く" (open the pipe workbench) opens the workbench where you build pipes. A saved pipe can be run from the "流す" (Run) section of the workbench.
 

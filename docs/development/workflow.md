@@ -106,6 +106,7 @@ git rebase --autostash origin/main    # まだコミットしていない自分�
 | 変えたもの | 直す文書 |
 | --- | --- |
 | 使い方（コマンド・オプション・設定） | `README.md`・`docs/guide/`、拡張なら `vscode/README.md`、`/pipe-help`（`.claude/skills/pipe-help/SKILL.md`） |
+| `README.md`・`vscode/README.md` | 英語版の `README.en.md`・`vscode/README.en.md`。`tests/test_english_docs.py` が見るのは見出し・コマンド・画像のそろいだけで、文の中身は見ない。文書係は書けないので、メインが直す |
 | 置き場所（ファイルを足した・動かした） | [design.md](design.md) の「置き場所」の、その部品の品の表（足し先は「8.」）、必要なら `CLAUDE.md` |
 | 層・依存の向き | [design.md](design.md) と、それを検査するテスト |
 | 検査の決まり（`check_pipe`・`validatePipe`） | 両側と見本 `tests/fixtures/check_parity/`、[design.md](design.md) の「検査の二重化」の節 |
@@ -135,10 +136,10 @@ git rebase --autostash origin/main    # まだコミットしていない自分�
 
 | ジョブ名 | 流すもの |
 | --- | --- |
-| `python` | `pip install -e '.[dev]'` → `pytest -q`（Python 3.11） |
+| `python` | `pip install -e '.[dev]'` → `pytest -q` → `python tools/kanna_sync.py check`（Python 3.11） |
 | `extension` | `vscode/` で `npm ci` → `npm test` → `npm run typecheck` → `npm run build`（Node 22） |
 
-- OS は `ubuntu-24.04`。Windows は対象外で、通るかは確かめていない。`npm run preview` は Playwright が要るので流さない。
+- OS は `ubuntu-24.04`。Windows は対象外で、通るかは確かめていない。`npm run preview` は、できたページを目で見て確かめるためのものなので流さない（見る道具の Playwright は、CI には入れていない）。
 - 権限は `contents: read` だけ。`pull_request_target` を使わず、秘密（API キーなど）も使わず、SDK も呼ばないので、利用料はかからない。外からの PR でも同じ権限で動く。
 - 使うアクションは `actions/checkout`・`actions/setup-python`・`actions/setup-node` だけで、40桁のコミットの SHA で固定し、後ろに版のコメントを付ける。更新は Dependabot（`github-actions`）が PR で出す。
 - ジョブ名（`python`・`extension`）は、ブランチの保護の「必須のチェック」に出る名前になる。変えると保護が外れるので、変えたら保護の設定も直す。

@@ -464,7 +464,7 @@ def test_pause_stops_at_first_review(tmp_path):
     assert run(DevPipeline(paused_cfg(tmp_path), runner=r)) == Exit.AWAITING_REVIEW
     assert r.names() == ["requirements"]
     s = state_of(tmp_path)
-    assert s["final"] is None  # 終わってはいない（VSCode のパネルでは「次を待っている」）
+    assert s["final"] is None  # 終わってはいない（VSCode のパネルでは確認待ち）
     assert s["pending_review"]["stage"] == "requirements"
     assert s["pending_review"]["session_id"] == "s-1"
     assert s["pending_review"]["doc"].endswith(st.REQUIREMENTS)
