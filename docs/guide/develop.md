@@ -50,7 +50,9 @@ python -m http.server 8000 --bind 127.0.0.1 --directory out/demo   # http://127.
 
 中身は `tests/fixtures/showcase/` の見本の記録です。受け入れ基準が、設計書のテストの対応表・テスト先行の記録のどちらかに無いと、番号を言って止まります。
 
-Vercel に置くときは、このリポジトリを取り込むだけで作れるように、直下の `vercel.json` に入れ方・作り方・配るフォルダを書いてあります（Root Directory は変えません）。取り込むと、main への push で本番のページが、PR ごとに確認用のページが作り直されます。決めたことは [D0106](../decisions/D0106-demo-page.md) にあります。
+公開しているデモは <https://pipe-in-demo.vercel.app> です。main に入ると、自動で作り直されます。main のほかの枝に push すると、確認用のページもできます（見られるのは、Vercel のチームにログインした人だけです）。
+
+自分の Vercel に置くときは、このリポジトリを取り込むだけで作れるように、直下の `vercel.json` に入れ方・作り方・配るフォルダを書いてあります（Root Directory は変えません）。決めたことは [D0106](../decisions/D0106-demo-page.md) にあります。
 
 ## PR と issue
 

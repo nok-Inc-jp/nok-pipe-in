@@ -377,3 +377,16 @@ def test_d0009_ac19_docs_mention_panel_pages():
     claude = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
     preview = [line for line in claude.splitlines() if "npm run preview" in line]
     assert preview and any("run-panel" in line for line in preview), "CLAUDE.md の npm run preview の行に run-panel が無い"
+
+
+# ---- 触れるデモへのリンク（D0106） --------------------------------------------
+
+DEMO_URL = "https://pipe-in-demo.vercel.app"
+
+
+@pytest.mark.parametrize("name", ["README.md", "README.en.md"])
+def test_D0106_AC_15_冒頭に触れるデモへのリンクが1つある(name):
+    """D0106-AC-15: 日本語版と英語版のどちらも、最初の ## より前に、公開したデモへのリンクが 1 つある。"""
+    top = text_outside_code(top_part((ROOT / name).read_text(encoding="utf-8")))
+    links = re.findall(r"\]\((https://[^)\s]*vercel\.app[^)\s]*)\)", top)
+    assert links == [DEMO_URL], f"{name} の冒頭のデモへのリンク：{links}"
