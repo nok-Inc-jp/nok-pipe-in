@@ -3,9 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import {
-  LEGACY_PREFIX, PREFIX, choosePipesDirs, folderFor, isPipeName, listPipeRefs, loadPipe, nameOfFolder, pickPipes, promptRelFor, readmeFor, savePipe, saveTarget,
-} from './pipeEditor.ts';
+import { choosePipesDirs, folderFor, isPipeName, LEGACY_PREFIX, listPipeRefs, loadPipe, nameOfFolder, pickPipes, PREFIX, promptRelFor, readmeFor, savePipe, savePlace, saveTarget } from './pipeEditor.ts';
 import type { PipeRef, PipeStore } from './pipeEditor.ts';
 import { newPipe } from '../domain/pipeModel.ts';
 
@@ -163,4 +161,27 @@ test('AC-72: 指示文を開くパスは、保存済みのモデルの段の nam
   assert.equal(promptRelFor(saved, 'b'), 'prompts/02_b.md');
   assert.equal(promptRelFor(saved, 'c'), null);
   assert.equal(promptRelFor(saved, '../a'), null);
+});
+
+// ---- D0112：作業台に出す保存先 ----
+
+test('D0112-AC-01: ワークスペースの中の保存先は、ワークスペースからの場所で出す（今の置き場所・前の版の置き場所・pipes/）', () => {
+  assert.equal(savePlace('/work/app/.pipe-in/pipes', 'pipe-in-spec-qa', '/work/app'), '.pipe-in/pipes/pipe-in-spec-qa/');
+  assert.equal(savePlace('/work/app/.devpipe/pipes', 'devpipe-old', '/work/app'), '.devpipe/pipes/devpipe-old/');
+  assert.equal(savePlace('/work/app/pipes', 'pipe-in-x', '/work/app'), 'pipes/pipe-in-x/');
+  assert.equal(savePlace('/work/app/..pipes', 'pipe-in-x', '/work/app'), '..pipes/pipe-in-x/', '「..」で始まる名前のフォルダは、外ではない');
+});
+
+test('D0112-AC-02: ワークスペースの外の置き場所（設定の絶対パス）と、ワークスペースが無いときは、絶対パスで出す', () => {
+  assert.equal(savePlace('/shared/pipes', 'pipe-in-x', '/work/app'), '/shared/pipes/pipe-in-x/');
+  assert.equal(savePlace('/work/app-2/pipes', 'pipe-in-x', '/work/app'), '/work/app-2/pipes/pipe-in-x/', '名前の頭が同じだけの、となりのフォルダ');
+  assert.equal(savePlace('/shared/pipes', 'pipe-in-x', null), '/shared/pipes/pipe-in-x/');
+});
+
+test('D0112-AC-03: まだ保存していない新しいパイプの場所は、最初の保存で書く場所と同じ', () => {
+  const dirs = ['/work/app/.pipe-in/pipes', '/work/app/.devpipe/pipes'];
+  const target = saveTarget([], null, 'fresh', dirs);
+  assert.ok(!('error' in target));
+  assert.deepEqual(target, { dir: dirs[0], folder: folderFor('fresh') });
+  assert.equal(savePlace(target.dir, target.folder, '/work/app'), '.pipe-in/pipes/pipe-in-fresh/');
 });

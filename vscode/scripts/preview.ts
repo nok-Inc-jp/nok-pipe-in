@@ -9,7 +9,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdir
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { folderFor } from '../src/app/pipeEditor.ts';
+import { folderFor, savePlace } from '../src/app/pipeEditor.ts';
 import { pipeFromFiles } from '../src/domain/pipeModel.ts';
 import { renderPipeEditorHtml } from '../src/view/pipeEditorHtml.ts';
 import {
@@ -155,7 +155,7 @@ for (const [page, model, theme, external] of PAGES) {
   // 送られたものはすべて window.__posted に残す。版の一覧は見本を2つ（1つは閉じたときの下書き）返し、選ばれたら見本のパイプを返す
   const json = JSON.stringify(model).replace(/</g, '\u003c');
   const names = JSON.stringify(model.stages.map((s) => s.name));
-  const folder = JSON.stringify(folderFor(model.name));
+  const place = JSON.stringify(savePlace('/work/app/.pipe-in/pipes', folderFor(model.name), '/work/app'));
   const sampleVersions: { id: string; savedAt: number; draft: boolean; external?: true }[] = [{ id: '1760000600000-draft', savedAt: 1760000600000, draft: true }, { id: '1760000000000', savedAt: 1760000000000, draft: false }];
   if (external) sampleVersions.splice(1, 0, { id: '1760000300000-external', savedAt: 1760000300000, draft: false, external: true });
   const versions = JSON.stringify(sampleVersions);
@@ -178,7 +178,7 @@ for (const [page, model, theme, external] of PAGES) {
   const runHead = `const runCtx={input:${JSON.stringify(model.input)},pipeDir:'/work/app/.pipe-in/pipes/pipe-in-'+${JSON.stringify(model.name)},savedErrors:0,project:'/work/app',trusted:true,executable:{ok:true,path:'/usr/local/bin/pipe-in'},running:false};`
     + `window.__previewRun=(c)=>send({type:'runContext',...c});`;
   const stub = `<script nonce="preview">(()=>{window.__posted=[];const send=(x)=>setTimeout(()=>window.postMessage(x,'*'),0);${estHead}${runHead}${extHead}window.acquireVsCodeApi=()=>({postMessage(m){window.__posted.push(m);`
-    + `if(m.type==='ready'){send({type:'load',model:${json},folder:${folder},savedNames:${names}});send({type:'estimateContext',today:'2026-11-02',actualUsd:null});send({type:'runContext',...runCtx});send({type:'versions',list:${versions}})}`
+    + `if(m.type==='ready'){send({type:'load',model:${json},place:${place},savedNames:${names}});send({type:'estimateContext',today:'2026-11-02',actualUsd:null});send({type:'runContext',...runCtx});send({type:'versions',list:${versions}})}`
     + `if(m.type==='save'){window.__saved=m.model;send({type:'saved',written:['pipe.toml'],errors:[],savedNames:m.model.stages.map(s=>s.name)})}`
     + `if(m.type==='loadVersion'){const v=${json};v.label='保存した版の見本';send({type:'version',id:m.id,model:v})}`
     + `${extChoice}}})})();</script>`;

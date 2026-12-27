@@ -225,7 +225,7 @@ pipe_in.usage
 | `vscode/src/domain/runDecision.ts` | ドメイン | 流してよいかの判断：今の事実 `RunContext` と、理由を決まった順で1つ返す `decideRun`。パネルも入口も同じ関数を使う |
 | `vscode/src/app/refreshView.ts` | アプリケーション | 口 `WorkDirSource` と、それを使う手順（`refreshView`・`resolveWorkDir`） |
 | `vscode/src/app/replyFlow.ts` | アプリケーション | 口 `ReplyStore` と、返事を送る手順 `sendReply`（最後に描いた印と、書く直前に読み直した印が同じときだけ書く）・`replyOfferOf`（D0079） |
-| `vscode/src/app/pipeEditor.ts` | アプリケーション | 口 `PipeStore` と、作業台の読み込みと保存・置き場所と保存先の決め方（`saveTarget`） |
+| `vscode/src/app/pipeEditor.ts` | アプリケーション | 口 `PipeStore` と、作業台の読み込みと保存・置き場所と保存先の決め方（`saveTarget`）・画面に出す保存先（`savePlace`） |
 | `vscode/src/app/pipeVersions.ts` | アプリケーション | 口 `VersionStore` と、保存した版の記録と読み込み |
 | `vscode/src/app/externalReload.ts` | アプリケーション | 外で書き換わったパイプの読み直しの手順：読む→判断→読み直す／選ばせる。取り込む前に版へ残す。見張りの対象 `PIPE_WATCH_GLOB` |
 | `vscode/src/app/debounce.ts` | アプリケーション | デバウンス。時計は呼ぶ側が渡す |

@@ -121,6 +121,17 @@ export function saveTarget(refs: PipeRef[], opened: PipeRef | null, name: string
   return { dir, folder: folderFor(name) };
 }
 
+/**
+ * 画面に出す保存先（D0112）。ワークスペースの中ならワークスペースからの場所、外やワークスペースが無いときは絶対パス。
+ * 区切りは / にそろえ、フォルダだと分かるように末尾にも付ける。見せるだけで、書く場所を決めるのには使わない
+ */
+export function savePlace(dir: string, folder: string, workspace: string | null): string {
+  const abs = path.join(dir, folder);
+  const rel = workspace === null ? abs : path.relative(workspace, abs);
+  const outside = path.isAbsolute(rel) || rel.split(path.sep)[0] === '..';
+  return `${(outside ? abs : rel).split(path.sep).join('/')}/`;
+}
+
 /** パイプの README の下書き。見出しは実際のフォルダ名 */
 export function readmeFor(m: PipeModel, folder: string): string {
   const need = m.input === 'required' ? ' --text "依頼メモ"' : m.input === 'optional' ? ' [--text "依頼メモ"]' : '';
