@@ -69,7 +69,7 @@ def test_D0105_AC_05_pipe_buildの前提にフックの確かめがある():
 def test_D0105_AC_06_版が0_7_0でガイドに節がある():
     """D0105-AC-06"""
     version = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
-    assert version == "0.7.0"
+    assert version == "0.7.1"
     guide = (ROOT / "docs" / "guide" / "plugin.md").read_text(encoding="utf-8")
     assert "## 0.6.2 から更新するとき" in guide and "0.7.0" in guide
 

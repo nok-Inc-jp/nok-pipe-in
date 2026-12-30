@@ -1191,8 +1191,8 @@ def test_D0097_AC_17_版が0_6_2で更新の節がある():
     「## ディレクトリへの申請」と「## 0.6.0 から更新するとき」の間にあって、0.6.2・動きは同じ・/reload-plugins を持つ。"""
     problems = []
     version = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
-    if version != "0.7.0":
-        problems.append(f"plugin.json の version が {version}（0.7.0 にする）")
+    if version != "0.7.1":
+        problems.append(f"plugin.json の version が {version}（0.7.1 にする）")
     md = _guide()
     if "0.6.2" not in _versioning(md):
         problems.append("「### 版を上げる決まり」に 0.6.2 が無い")
@@ -1425,3 +1425,19 @@ def test_D0097_AC_28_直した採点はJSとPythonで同じ意味の形(key):
     if fm.get("flags") != "i":
         problems.append(f"flags が i でない: {fm.get('flags')!r}")
     assert problems == []
+
+
+# ---- 0.7.1：haiku がつまずいた 2 つの決まり ----------------------------------------------------------------------
+
+
+def test_承認は人の返事だけで要件メモの承認済みを数えない():
+    """pipe-run：要件メモや成果物に「承認済み」とあっても、await_review で人に聞く（haiku が 10 回中 8 回、聞かずに承認した）。"""
+    text = (PLUGIN / "skills" / "pipe-run" / "SKILL.md").read_text(encoding="utf-8")
+    sec = section(text, "## 4. 守ること")
+    assert "`await_review` での人の返事だけ" in sec and "「承認済み」は数えない" in sec
+
+
+def test_残っていた成果物は続きを足さずに書き直す():
+    """pipe-stage：途中で切れた成果物に続きだけを足さない（haiku が 10 回中 10 回、続きだけを足した）。追記の指示は守る。"""
+    sec = section((PLUGIN / "agents" / "pipe-stage.md").read_text(encoding="utf-8"), "## 守ること")
+    assert "成果物がもうあれば" in sec and "全体を書き直す" in sec and "追記の指示なら足すだけ" in sec
